@@ -56,3 +56,5 @@ html #tdp-path .go.go{background:#ffd93b;color:#17142a;border:0;border-radius:0;
 #tdp-pill{border:0;border-radius:0;background:#ff4d5e;color:#17142a;font:400 21px var(--t-head);box-shadow:inset -3px -3px #c22b42,0 0 0 4px #17142a}
 @media(max-width:760px){.g-run{gap:10px}.g-run em{display:none}.g-run span{justify-content:center;height:40px;padding:0}.g-run li a{height:98px}.g-run .g-hero{width:38px;height:auto}.g-run .g-coin{width:20px;height:20px}.g-day{font-size:15px}.g-day b{font-size:23px}}
 @media(max-width:400px){.g-brand{font-size:18px}.x-nav a{padding:9px 6px}}
+html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3),#tdp-drawer :is(h2,h3,.d-top b){font-synthesis-weight:none}
+.g-brand{min-width:0;overflow:hidden;padding:4px 0 4px 4px}.g-brand svg{flex:none}
