@@ -1,0 +1,25 @@
+# Publishes firestore.rules to Firebase when it changes on main.
+# The key is a secret of the "firebase-rules" environment, which only main may use. That setting, not this file, is what
+# keeps other branches away from it. Pull requests don't start this workflow, and forks never get secrets.
+name: Publish Firestore rules
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: firestore-rules
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: firebase-rules
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: node tools/publish-rules.mjs
+        env:
+          FIREBASE_RULES_KEY: ${{ secrets.FIREBASE_RULES_KEY }}

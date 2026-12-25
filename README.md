@@ -23,6 +23,10 @@ Put the readable pages in `content/` (never committed) as `beginner.html` and `r
 
 The owner is the numeric GitHub user id in `firestore.rules`.
 
+## Firebase rules
+
+A change to `firestore.rules` on `main` is published to Firebase by GitHub Actions. It needs a service account whose only role is Firebase Rules Admin. Its JSON key is the secret `FIREBASE_RULES_KEY` of the environment `firebase-rules`, which only `main` may use. Whoever holds that key can open up the database, so it belongs nowhere else. The rules are shared by Dev and Live, so they change for both at once.
+
 ## Test
 
 `npm install`, `npx playwright install chromium`, then `npm test`. It needs Java and runs the rules and the site against local Firebase emulators. The tests that open the real paths only run when `content/` holds them. GitHub's own sign-in window can't run against the emulators, so check that part on the live site.
