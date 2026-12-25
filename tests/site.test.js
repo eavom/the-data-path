@@ -146,6 +146,7 @@ test("the Notes page files notes under coloured tags", async () => {
   await f("[data-f=text]").fill("<b>ROW_NUMBER</b> has no ties, see https://www.notion.so/x."); await f("[data-f=title]").fill("Window functions");
   await f("[type=submit]").click(); assert.match(await f(".n-msg").textContent(), /at least one tag/); assert.equal(await p.locator("#n-list .n-note").count(), 0);
   await pick("SQL"); await pick("Spark"); await f("[type=submit]").click(); await p.waitForSelector(".n-note");
+  await p.waitForFunction(() => !document.querySelector("#n-new [data-f=text]").value); // saved, and the form is empty again
   await f("[data-f=text]").fill("Shuffle moves rows"); await pick("Spark"); await f("[type=submit]").click();
   await p.waitForFunction(() => document.querySelectorAll("#n-list .n-note").length === 2);
   await shot(p, "notes", { fullPage: true }); await fits(p); await p.setViewportSize({ width: 1200, height: 850 });
