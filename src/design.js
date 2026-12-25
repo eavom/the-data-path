@@ -1,1 +1,1 @@
-export * from "./designs/plain.js";
+export * from "./designs/book.js";
