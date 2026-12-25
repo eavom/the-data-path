@@ -7,12 +7,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { chromium } from "playwright";
 import { lock } from "../tools/lock.mjs";
+import { stamps } from "../tools/stamp.mjs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
 
 const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const real = existsSync("content/roadmap.html");
-let env, server, base, browser, locked;
+let env, server, base, browser, locked, live = null; // live: a newer deploy, as { file: text }
 const publish = async jwk => { locked = {}; for (const p of ["roadmap", "beginner"]) locked[`paths/${p}.enc`] = await lock(p, real ? readFileSync(`content/${p}.html`) : `<h1>${p}</h1>`, JSON.parse(jwk)); };
 
 before(async () => {
@@ -24,6 +25,9 @@ before(async () => {
   server = createServer((q, r) => {
     let f = new URL(q.url, "http://x").pathname.slice(1) || "index.html";
     if (f === "config.js") { r.setHeader("content-type", TYPES[".js"]); return r.end(`window.TDP_CONFIG={apiKey:"fake",authDomain:"localhost",projectId:"${PROJECT}",appId:"x",emulators:{auth:"http://127.0.0.1:9099",firestorePort:8080}}`); }
+    // As on GitHub Pages: a browser may keep what it got for ten minutes.
+    r.setHeader("cache-control", "max-age=600");
+    if (live?.[f]) { r.setHeader("content-type", TYPES[extname(f)] || "application/json"); return r.end(live[f]); }
     if (locked[f]) return r.end(locked[f]);
     if (f.includes("..") || !existsSync(f)) { r.statusCode = 404; return r.end(); }
     r.setHeader("content-type", TYPES[extname(f)] || "text/plain"); r.end(readFileSync(f));
@@ -236,4 +240,43 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
   await p.waitForFunction(() => /WHERE and HAVING/.test(document.querySelector(".drill .q")?.textContent || ""));
   await p.goto(base + "?p=search"); await search("qqqqzz"); await p.waitForFunction(() => /Nothing found/.test(document.querySelector("#s-msg")?.textContent));
   assert.deepEqual(p.errs, []); await p.context().close();
+});
+
+test("the version marks match the files", () => {
+  for (const [f, text] of Object.entries(stamps())) assert.equal(readFileSync(f, "utf8"), text, f + ": run npm run build");
+});
+
+test("a newer version loads by itself, and never over unfinished work", async () => {
+  const now = JSON.parse(readFileSync("version.json", "utf8")), html = readFileSync("index.html", "utf8");
+  const deploy = v => { live = { "version.json": JSON.stringify({ ...now, ...v }), "index.html": html.replaceAll("?v=" + now.site, "?v=" + (v.site || now.site)) }; };
+  const on = p => p.evaluate(() => new URL(document.querySelector('script[src*="app.js"]').src).searchParams.get("v"));
+  let away = 0;
+  const back = p => p.evaluate(ms => { const real = Date.now; Date.now = () => real() + ms; document.dispatchEvent(new Event("visibilitychange")); Date.now = real; }, away += 120000);
+  const p = await open(); let loads = 0; p.on("load", () => loads++);
+  try {
+    await p.goto(base); await signIn(p, "joe"); await p.goto(base + "?p=notes"); await p.waitForSelector("#n-new textarea");
+    // The browser still holds the old page, as it would within ten minutes. An ordinary visit ends on the new one.
+    await p.goto(base); await p.waitForSelector(".tdp-paths"); deploy({ site: "aaaaaaaaaa" });
+    await p.goto(base + "?p=notes"); await p.waitForFunction(() => document.querySelector('script[src$="app.js?v=aaaaaaaaaa"]'));
+    await p.waitForSelector("#n-new textarea");
+
+    // Someone writing a note is only told, and the note stays.
+    await p.fill("#n-new textarea", "half written"); deploy({ site: "bbbbbbbbbb" }); await back(p);
+    await p.waitForSelector("#tdp-new"); await shot(p, "new-version"); await p.click("#tdp-new button");
+    await p.waitForFunction(() => /Save or cancel/.test(document.querySelector("#tdp-new").textContent));
+    assert.equal(await p.inputValue("#n-new textarea"), "half written"); assert.equal(await on(p), "aaaaaaaaaa");
+    await fits(p); await p.fill("#n-new [data-f=name]", "Draft"); await p.click("#n-new [type=submit]"); await p.waitForSelector(".n-note");
+    await p.click("#tdp-new button"); await p.waitForFunction(() => document.querySelector('script[src$="app.js?v=bbbbbbbbbb"]'));
+    await p.waitForSelector('.n-note:has-text("half written")');
+
+    // A new path file alone counts too, for a reader who has that path open and comes back to it.
+    await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.waitForTimeout(300);
+    loads = 0; deploy({ site: "bbbbbbbbbb", roadmap: "1" }); await back(p); await p.waitForTimeout(500); assert.equal(loads, 0);
+    deploy({ site: "bbbbbbbbbb", roadmap: "1", beginner: "2" }); await Promise.all([p.waitForEvent("load"), back(p)]);
+    await p.waitForSelector("#tdp-path:not([hidden])"); await p.waitForTimeout(500); assert.equal(loads, 1); assert.equal(await p.locator("#tdp-new").count(), 0);
+
+    // While the new page isn't being served everywhere yet, nothing reloads.
+    live["version.json"] = JSON.stringify({ ...now, site: "cccccccccc" }); await back(p); await p.waitForTimeout(500); assert.equal(loads, 1);
+    assert.deepEqual(p.errs, []);
+  } finally { live = null; await p.context().close(); }
 });

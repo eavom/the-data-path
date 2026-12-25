@@ -26,3 +26,7 @@ The owner is the numeric GitHub user id in `firestore.rules`.
 ## Test
 
 `npm install`, `npx playwright install chromium`, then `npm test`. It needs Java and runs the rules and the site against local Firebase emulators. The tests that open the real paths only run when `content/` holds them. GitHub's own sign-in window can't run against the emulators, so check that part on the live site.
+
+## Versions
+
+`version.json` and the `?v=` marks in the pages are written by `npm run build` and `npm run publish-paths` (tools/stamp.mjs), so commit them with the rest. An open page checks `version.json` when it loads, when the reader comes back to it, and every ten minutes. It loads a newer version by itself if the reader hasn't started on anything, and otherwise offers it.
