@@ -10,7 +10,8 @@ import { makeStore } from "./store.js";
 import * as hooks from "./design.js";
 import { openNotes } from "./notes.js";
 import { loadProgress, PROGRESS_KEY } from "./progress.js";
-import { loadSearch, openSearch } from "./search.js";
+import { find, loadSearch, openSearch } from "./search.js";
+import { trailOf } from "./units.js";
 import { BOOT, devBar, devSwitch, isOwner, onDev, wait, wireEnv } from "./env.js";
 import { keep, keptFor, packDrafts } from "./keep.js";
 import { watchVersion } from "./update.js";
@@ -21,6 +22,7 @@ const GH = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><
 const site = document.querySelector("#site");
 const params = new URLSearchParams(location.search), page = params.get("p");
 const wanted = PATHS.find(p => p.id === page) || { notes: { name: "your notes" }, search: { name: "search" } }[page];
+const LAST_KEY = "tdp-last:";
 const keysOf = uid => PATHS.flatMap(p => p.keys.map(k => k + ":" + uid));
 let shown, store, nb, view = null, working = false, leaving = false; // working: signing in or deleting an account, which a reload would cut short
 const unsaved = () => !!(store?.unsaved() || nb?.unsaved());
@@ -47,13 +49,15 @@ const ui = {
   devSwitch: () => onDev ? "" : devSwitch(ui.user),
   // The home page needs this one.
   account: '<details class="tdp-acct"><summary>Your data</summary><p>This removes your progress and notes in every path, your Notes page, and your account on this site. It can\'t be undone. Your GitHub account isn\'t affected.</p><button type="button" id="tdp-del">Delete my data</button></details>',
+  // The path opened last, or the first one.
+  get last() { try { return PATHS.find(p => p.id === localStorage.getItem(LAST_KEY + ui.user.uid)) || PATHS[0]; } catch { return PATHS[0]; } },
   progress: onKept => loadProgress(db, ui.user.uid, onKept),
-  search: () => loadSearch(db, ui.user.uid),
+  search: () => loadSearch(db, ui.user.uid), find,
 };
 const bar = (user, here) => { ui.user = user; return devBar(user) + `<div class="tdp-bar">${design.header(ui, here)}</div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`; };
 const say = t => { const m = document.querySelector("#tdp-msg"); if (m) { m.textContent = t; m.hidden = !t; } };
 
-function clearLocal(uid) { try { localStorage.removeItem(PROGRESS_KEY + uid); keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
+function clearLocal(uid) { try { [PROGRESS_KEY, LAST_KEY].forEach(k => localStorage.removeItem(k + uid)); keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
 
 function wireBar(user) {
   wireEnv(user, leave);
@@ -193,11 +197,14 @@ async function openPath(user, path) {
   site.after(root);
   const slow = setTimeout(() => failed("Your progress is taking a long time to load. Check your connection."), 15000);
   store = makeStore(db, user.uid, path.id, {
-    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); drawer.start(); design.onPath?.(ui, path, root); showResult(root); restore(user, path); },
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); drawer.start(); design.onPath?.(ui, path, root, trail); showResult(root); restore(user, path); },
     onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
   });
   window.claude = store.claude;
-  readIndex(path.id, html);
+  const index = readIndex(path.id, html);
+  try { localStorage.setItem(LAST_KEY + user.uid, path.id); } catch { /* storage may be blocked */ }
+  // Where the reader is, from the copy of their progress that the path keeps in this browser.
+  const trail = () => { let mine; try { mine = JSON.parse(localStorage.getItem(path.keys[0] + ":" + user.uid)); } catch { /* storage may be blocked */ } return index && trailOf(path, index, mine || {}, location.hash); };
   nb = openNotebook(db, user.uid);
   const label = place => { const c = nb.at(path.id, place).length; return c ? `Notes (${c})` : "Add notes"; };
   window.TDP = { key: ":" + user.uid, edited: store.edited,

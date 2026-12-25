@@ -23,6 +23,15 @@ export function summary(path, units, topics) {
   const all = units.flatMap(u => u.parts), name = Object.fromEntries(topics || []);
   const at = units.find(u => u.parts.some(p => !p.ok)), next = at?.parts.find(p => !p.ok);
   return { id: path.id, name: path.name, color: path.color, unit: path.id === "beginner" ? "Day" : "Week", started: all.some(p => p.ok), done: all.filter(p => p.ok).length, total: all.length,
-    next: next ? { ...next, n: at.n, topic: name[at.topic] } : null,
+    next: next ? { ...next, n: at.n, topic: name[at.topic], parts: at.parts } : null,
     units: units.map(u => ({ n: u.n, title: u.title || u.parts.find(p => p.kind === "step")?.title || u.parts[0].title, topic: name[u.topic], done: u.parts.filter(p => p.ok).length, total: u.parts.length, href: `?p=${path.id}#${path.id === "beginner" ? "day" : "week"}-${u.n}` })) };
+}
+
+// For a page inside a path: the same summary, every unit's parts, and the part (u, k) the address points at. k is -1 for a whole day or week.
+export function trailOf(path, index, saved, hash) {
+  const units = path.id === "beginner" ? beginnerUnits(index.items, saved) : roadmapUnits(index.items, saved);
+  const whole = hash.match(/^#(?:day|week)-(\d+)$/);
+  let at = whole && units[whole[1] - 1] ? { u: whole[1] - 1, k: -1 } : null;
+  if (!at && path.id === "beginner") units.forEach((x, u) => x.parts.forEach((p, k) => { if (p.href.endsWith(hash) && hash.length > 1) at = { u, k }; }));
+  return { ...summary(path, units, index.topics), all: units, at };
 }
