@@ -45,3 +45,13 @@ test("the owner publishes paths and still can't see a reader's progress", async 
   await assertSucceeds(setDoc(doc(db, "content/roadmap"), { html: "x" }));
   await assertFails(getDoc(doc(db, "users/ann/roadmap/progress")));
 });
+test("a note needs a keyword, and notes are private", async () => {
+  const ann = as("ann", github("1")), bob = as("bob", github("2"));
+  const note = { title: "t", text: "x", keywords: ["k1"], created: 1, updated: 1 };
+  await assertSucceeds(setDoc(doc(ann, "users/ann/keywords/k1"), { name: "SQL", color: 5 }));
+  await assertSucceeds(setDoc(doc(ann, "users/ann/notes/n1"), note));
+  await assertFails(setDoc(doc(ann, "users/ann/notes/n2"), { ...note, keywords: [] }));
+  await assertFails(setDoc(doc(ann, "users/ann/keywords/k2"), { name: "", color: 5 }));
+  await assertFails(getDocs(collection(bob, "users/ann/notes")));
+  await assertFails(getDocs(collection(bob, "users/ann/keywords")));
+});

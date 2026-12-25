@@ -11,6 +11,20 @@ service cloud.firestore {
         && request.auth.token.firebase.identities['github.com'][0] == '23267418';
     }
 
+    // Every note carries at least one keyword.
+    function isNote(d) {
+      return d.keys().hasOnly(['title', 'text', 'keywords', 'created', 'updated'])
+        && d.title is string && d.title.size() <= 200
+        && d.text is string && d.text.size() <= 20000
+        && d.keywords is list && d.keywords.size() >= 1 && d.keywords.size() <= 20
+        && d.created is int && d.updated is int;
+    }
+    function isKeyword(d) {
+      return d.keys().hasOnly(['name', 'color'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+        && d.color is int && d.color >= 0 && d.color <= 7;
+    }
+
     // The study paths themselves: any signed-in GitHub user reads, only the owner publishes.
     match /content/{path} {
       allow read: if viaGithub();
@@ -21,7 +35,9 @@ service cloud.firestore {
     match /users/{uid}/{path}/{doc} {
       allow read, delete: if viaGithub() && request.auth.uid == uid;
       allow create, update: if viaGithub() && request.auth.uid == uid
-        && path in ['roadmap', 'beginner'];
+        && (path in ['roadmap', 'beginner']
+          || (path == 'notes' && isNote(request.resource.data))
+          || (path == 'keywords' && isKeyword(request.resource.data)));
     }
   }
 }

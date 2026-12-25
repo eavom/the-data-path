@@ -107,3 +107,39 @@ test("the owner can publish", async () => {
   await p.waitForFunction(() => /^Published/.test(document.querySelector("#m-roadmap").textContent));
   await p.context().close();
 });
+
+test("notes are filed under coloured keywords", async () => {
+  const p = await open(); await p.goto(base + "?p=notes"); await signIn(p, "eve");
+  await p.waitForSelector("#n-body:not([hidden])");
+  const addWord = async (name, color) => { await p.fill("#k-name", name); await p.check(`[name=k-color][value="${color}"]`); await p.click("#k-add"); await p.waitForSelector(`#k-list .n-chip:text-is("${name}")`); };
+  await addWord("SQL", 5); await addWord("Spark", 1);
+  await p.fill("#k-name", "sql"); await p.click("#k-add"); assert.match(await p.textContent("#k-msg"), /already have/);
+  await p.fill("#k-name", "");
+
+  await p.fill("#n-title", "Window functions"); await p.fill("#n-text", "<b>ROW_NUMBER</b> has no ties");
+  await p.click("#n-save"); assert.match(await p.textContent("#n-msg"), /at least one keyword/);
+  assert.equal(await p.locator(".n-note").count(), 0);
+  await p.click('#n-pick button:has-text("SQL")'); await p.click('#n-pick button:has-text("Spark")'); await p.click("#n-save");
+  await p.waitForFunction(() => document.querySelector("#n-msg").textContent === "Saved.");
+  await p.fill("#n-title", "Shuffle"); await p.click('#n-pick button:has-text("Spark")'); await p.click("#n-save");
+  await p.waitForFunction(() => document.querySelectorAll(".n-note").length === 2 && document.querySelector("#n-msg").textContent === "Saved.");
+  if (process.env.SHOTS) { await p.screenshot({ path: process.env.SHOTS + "/notes.png", fullPage: true }); await p.setViewportSize({ width: 360, height: 800 }); await p.screenshot({ path: process.env.SHOTS + "/notes-phone.png", fullPage: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+
+  await p.reload(); await p.waitForSelector(".n-note");
+  await p.click('#n-filter button:has-text("SQL")');
+  assert.deepEqual(await p.locator(".n-note h3").allTextContents(), ["Window functions"]);
+  assert.equal(await p.textContent(".n-note .n-text"), "<b>ROW_NUMBER</b> has no ties");
+  await p.click('#n-filter button:has-text("SQL")');
+
+  await p.click('[aria-label="Delete Spark"]'); assert.match(await p.textContent("#k-msg"), /only keyword on one note/);
+  await p.locator(".n-note", { hasText: "Shuffle" }).locator("[data-act=n-edit]").click();
+  await p.click('#n-pick button:has-text("SQL")'); await p.click("#n-save");
+  await p.waitForFunction(() => document.querySelector("#n-msg").textContent === "Saved.");
+  await p.click('[aria-label="Delete Spark"]'); await p.click('[aria-label="Delete Spark"]');
+  await p.waitForFunction(() => document.querySelectorAll("#k-list .n-word").length === 1);
+  assert.equal(await p.locator('.n-note .n-chip:text-is("SQL")').count(), 2);
+  await p.locator("[data-act=n-del]").first().click(); await p.locator("[data-act=n-del]").first().click();
+  await p.waitForFunction(() => document.querySelectorAll(".n-note").length === 1);
+  await p.reload(); await p.waitForSelector(".n-note"); assert.equal(await p.locator(".n-note").count(), 1);
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
