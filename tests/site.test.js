@@ -7,14 +7,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { chromium } from "playwright";
 import { lock } from "../tools/lock.mjs";
-import { stamps } from "../tools/stamp.mjs";
+import { releaseId } from "../tools/release.mjs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
 
 const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const real = existsSync("content/roadmap.html");
-let env, server, base, browser, locked, live = null; // live: a newer deploy, as { file: text }
-const publish = async jwk => { locked = {}; for (const p of ["roadmap", "beginner"]) locked[`paths/${p}.enc`] = await lock(p, real ? readFileSync(`content/${p}.html`) : `<h1>${p}</h1>`, JSON.parse(jwk)); };
+let env, server, base, browser, locked, files = {}; // files: what a newer deploy would hold, as { file: text }
+const CUR = JSON.parse(readFileSync("dev.json", "utf8")).id;
+const publish = async jwk => { locked = {}; for (const p of ["roadmap", "beginner"]) locked[`${p}.enc`] = await lock(p, real ? readFileSync(`content/${p}.html`) : `<h1>${p}</h1>`, JSON.parse(jwk)); };
 
 before(async () => {
   env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 } });
@@ -27,8 +28,12 @@ before(async () => {
     if (f === "config.js") { r.setHeader("content-type", TYPES[".js"]); return r.end(`window.TDP_CONFIG={apiKey:"fake",authDomain:"localhost",projectId:"${PROJECT}",appId:"x",emulators:{auth:"http://127.0.0.1:9099",firestorePort:8080}}`); }
     // As on GitHub Pages: a browser may keep what it got for ten minutes.
     r.setHeader("cache-control", "max-age=600");
-    if (live?.[f]) { r.setHeader("content-type", TYPES[extname(f)] || "application/json"); return r.end(live[f]); }
-    if (locked[f]) return r.end(locked[f]);
+    if (f.endsWith("/")) f += "index.html";
+    if (f === "live.json" && !files[f]) files[f] = JSON.stringify({ id: CUR, at: 1000 });
+    if (files[f]) { r.setHeader("content-type", "application/json"); return r.end(files[f]); }
+    // Any release made of letters only stands for a copy of the one under test.
+    f = f.replace(/^releases\/[a-f]{10}\//, `releases/${CUR}/`);
+    const enc = f.match(/^releases\/\w+\/paths\/(.+)$/); if (enc) return r.end(locked[enc[1]]);
     if (f.includes("..") || !existsSync(f)) { r.statusCode = 404; return r.end(); }
     r.setHeader("content-type", TYPES[extname(f)] || "text/plain"); r.end(readFileSync(f));
   }).listen(0);
@@ -70,7 +75,7 @@ test("two readers on one browser keep separate progress, and it follows them to 
   const docs = await progressDocs(); assert.equal(docs.length, 1); assert.equal(Object.keys(docs[0][1].done).length, 1);
 
   await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin");
-  assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("tdp-")).length), 0);
+  assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => /^tdp-(roadmap|beginner)/.test(k)).length), 0);
   await signIn(p, "bob"); await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   assert.equal(await p.evaluate(ticked), 0);
   assert.deepEqual(p.errs, []);
@@ -242,41 +247,66 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
   assert.deepEqual(p.errs, []); await p.context().close();
 });
 
-test("the version marks match the files", () => {
-  for (const [f, text] of Object.entries(stamps())) assert.equal(readFileSync(f, "utf8"), text, f + ": run npm run build");
+test("Dev's release matches the source", () => { assert.equal(CUR, releaseId(), "run npm run release"); });
+
+const deploy = (env, letter) => { const id = letter.repeat(10); files[env + ".json"] = JSON.stringify({ id, at: Date.now() }); return id; };
+const release = p => p.evaluate(() => window.TDP_BOOT.id);
+const back = p => p.evaluate(() => { const real = Date.now, t = (window.away = (window.away || 0) + 30000); Date.now = () => real() + t; document.dispatchEvent(new Event("visibilitychange")); Date.now = real; });
+const onRelease = (p, id) => p.waitForFunction(id => window.TDP_BOOT?.id === id && !document.querySelector("#tdp-up"), id);
+
+test("Live stops everyone for an upgrade, keeps their unfinished work, and never sticks", { skip: !real }, async () => {
+  const p = await open();
+  try {
+    await p.goto(base); await signIn(p, "joe"); await p.goto(base + "?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
+    assert.equal(await p.locator("#tdp-env,#tdp-dev,#tdp-frame").count(), 0);
+    await p.fill("#code", "SELECT half"); await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "half written"); await p.fill("#tdp-drawer [data-f=name]", "Draft");
+    const a = deploy("live", "a"); await back(p); await p.waitForSelector("#tdp-up"); await shot(p, "upgrading");
+    assert.ok(await p.evaluate(() => [...document.body.children].every(e => e.id === "tdp-up" || e.inert)));
+    await onRelease(p, a); await p.waitForSelector("#tdp-drawer:not([hidden]) textarea");
+    assert.equal(await p.inputValue("#tdp-drawer [data-f=text]"), "half written"); assert.equal(await p.inputValue("#code"), "SELECT half");
+    await p.click("#tdp-drawer [type=submit]"); await p.waitForSelector("#tdp-drawer .n-note"); await p.click(".d-close");
+
+    // In the middle of a test: the same question, with the answer already given.
+    await p.evaluate(() => { location.hash = "test-2"; }); await p.locator("[data-act=pick]").first().click(); await p.click("[data-act=tnext]"); const q = await p.textContent(".tq");
+    const b = deploy("live", "b"); await back(p); await onRelease(p, b); await p.waitForFunction(q => document.querySelector(".tq")?.textContent === q, q);
+
+    // A release whose files aren't there stops nobody.
+    files["live.json"] = JSON.stringify({ id: "1234567890", at: Date.now() }); await back(p); await p.waitForTimeout(600);
+    assert.equal(await p.locator("#tdp-up").count(), 0); assert.equal(await release(p), b);
+
+    // A save that can't finish gives the page back after a while, still on the old version.
+    await p.goto(base + "?p=roadmap"); files["live.json"] = JSON.stringify({ id: b, at: Date.now() }); await p.reload(); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+    const d = await p.context().newPage(); await d.goto("about:blank"); await d.close();
+    await p.evaluate(() => { window.TDP.edited(); }); deploy("live", "c"); await back(p); await p.waitForSelector("#tdp-up"); await p.waitForSelector("#tdp-up", { state: "detached", timeout: 16000 });
+    assert.equal(await release(p), b); assert.equal(await p.evaluate(() => [...document.body.children].some(e => e.inert)), false);
+    assert.deepEqual(p.errs, []);
+  } finally { files = {}; await p.context().close(); }
 });
 
-test("a newer version loads by itself, and never over unfinished work", async () => {
-  const now = JSON.parse(readFileSync("version.json", "utf8")), html = readFileSync("index.html", "utf8");
-  const deploy = v => { live = { "version.json": JSON.stringify({ ...now, ...v }), "index.html": html.replaceAll("?v=" + now.site, "?v=" + (v.site || now.site)) }; };
-  const on = p => p.evaluate(() => new URL(document.querySelector('script[src*="app.js"]').src).searchParams.get("v"));
-  let away = 0;
-  const back = p => p.evaluate(ms => { const real = Date.now; Date.now = () => real() + ms; document.dispatchEvent(new Event("visibilitychange")); Date.now = real; }, away += 120000);
-  const p = await open(); let loads = 0; p.on("load", () => loads++);
+test("the owner switches to Dev and takes it Live; nobody else can", { skip: !real }, async () => {
+  const other = await open(), p = await open();
   try {
-    await p.goto(base); await signIn(p, "joe"); await p.goto(base + "?p=notes"); await p.waitForSelector("#n-new textarea");
-    // The browser still holds the old page, as it would within ten minutes. An ordinary visit ends on the new one.
-    await p.goto(base); await p.waitForSelector(".tdp-paths"); deploy({ site: "aaaaaaaaaa" });
-    await p.goto(base + "?p=notes"); await p.waitForFunction(() => document.querySelector('script[src$="app.js?v=aaaaaaaaaa"]'));
-    await p.waitForSelector("#n-new textarea");
+    await other.goto(base); await signIn(other, "kim"); assert.equal(await other.locator("#tdp-env").count(), 0);
+    await other.goto(base + "dev/"); await other.waitForSelector("h1:has-text('This is the Dev version')"); assert.equal(await other.locator("#tdp-dev").count(), 0);
+    await other.goto(base); await other.waitForSelector(".tdp-paths");
 
-    // Someone writing a note is only told, and the note stays.
-    await p.fill("#n-new textarea", "half written"); deploy({ site: "bbbbbbbbbb" }); await back(p);
-    await p.waitForSelector("#tdp-new"); await shot(p, "new-version"); await p.click("#tdp-new button");
-    await p.waitForFunction(() => /Save or cancel/.test(document.querySelector("#tdp-new").textContent));
-    assert.equal(await p.inputValue("#n-new textarea"), "half written"); assert.equal(await on(p), "aaaaaaaaaa");
-    await fits(p); await p.fill("#n-new [data-f=name]", "Draft"); await p.click("#n-new [type=submit]"); await p.waitForSelector(".n-note");
-    await p.click("#tdp-new button"); await p.waitForFunction(() => document.querySelector('script[src$="app.js?v=bbbbbbbbbb"]'));
-    await p.waitForSelector('.n-note:has-text("half written")');
+    const id = deploy("dev", "d");
+    await p.goto(base); await signIn(p, "owner", "23267418"); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "false"); await shot(p, "live-owner");
+    await p.goto(base + "?p=roadmap#projects"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "across");
+    await p.click(".d-close"); await p.click("#tdp-env"); await p.waitForURL(base + "dev/?p=roadmap#projects"); await p.waitForSelector("#tdp-pill:not([hidden])");
+    assert.equal(await release(p), id); assert.match(await p.title(), /^Dev · /); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "true");
+    await p.click("#tdp-pill"); assert.equal(await p.inputValue("#tdp-drawer [data-f=text]"), "across"); await p.click("#tdp-drawer [data-nb=cancel]"); await p.click(".d-close");
+    await p.click("#tdp-dev button:has-text('Go Live')"); await shot(p, "dev"); await fits(p); await shot(p, "dev-phone"); await p.setViewportSize({ width: 1200, height: 850 });
+    await p.click("#tdp-dev button:has-text('Yes, go live')");
+    // The other reader is told at once, without doing anything.
+    await other.waitForSelector("#tdp-up"); await onRelease(other, id); assert.equal(await other.locator("#tdp-env").count(), 0);
+    await p.click("#tdp-dev button:has-text('Open Live')"); await p.waitForURL(base); await onRelease(p, id);
 
-    // A new path file alone counts too, for a reader who has that path open and comes back to it.
-    await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.waitForTimeout(300);
-    loads = 0; deploy({ site: "bbbbbbbbbb", roadmap: "1" }); await back(p); await p.waitForTimeout(500); assert.equal(loads, 0);
-    deploy({ site: "bbbbbbbbbb", roadmap: "1", beginner: "2" }); await Promise.all([p.waitForEvent("load"), back(p)]);
-    await p.waitForSelector("#tdp-path:not([hidden])"); await p.waitForTimeout(500); assert.equal(loads, 1); assert.equal(await p.locator("#tdp-new").count(), 0);
-
-    // While the new page isn't being served everywhere yet, nothing reloads.
-    live["version.json"] = JSON.stringify({ ...now, site: "cccccccccc" }); await back(p); await p.waitForTimeout(500); assert.equal(loads, 1);
-    assert.deepEqual(p.errs, []);
-  } finally { live = null; await p.context().close(); }
+    // Later work reaches Dev only, and the page there offers it.
+    const next = deploy("dev", "e"); await p.click("#tdp-env"); await onRelease(p, next); await p.waitForSelector(".tdp-paths"); await p.click("h1"); const last = deploy("dev", "f"); await back(p); await p.click("#tdp-new button"); await onRelease(p, last);
+    await other.reload(); await onRelease(other, id);
+    // Live asked for from the repository, later than the button, wins.
+    const asked = deploy("live", "a"); await other.reload(); await onRelease(other, asked);
+    assert.deepEqual([...p.errs, ...other.errs], []);
+  } finally { files = {}; await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "site/live"))); await other.context().close(); await p.context().close(); }
 });

@@ -7,7 +7,7 @@ import { auth, db, configured, signIn, signInError, esc } from "./firebase.js";
 const site = document.querySelector("#site");
 const page = html => { site.innerHTML = `<main class="tdp-main"><h1>Publishing setup</h1>${html}<p id="m" class="tdp-msg" role="status"></p></main>`; };
 const say = t => { document.querySelector("#m").textContent = t; };
-const DONE = "Publishing is set up. New versions of the paths go live when they're pushed to GitHub.";
+const DONE = "Publishing is set up. New versions of the paths go to Dev when they're pushed to GitHub.";
 
 async function setUp() {
   if ((await getDocFromServer(doc(db, "content", "key"))).exists()) return;

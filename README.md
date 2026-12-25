@@ -2,7 +2,7 @@
 
 Study paths for data engineers, on GitHub Pages. Readers sign in with GitHub, and each person's progress and notes are saved to their own account.
 
-- **Site:** static files at the root of this repository. `src/` is the source; `npm run build` writes `assets/app.js` and `assets/publish.js`. When you change a script or style, raise the `?v=` number in the HTML files so browsers fetch the new one.
+- **Site:** static files on GitHub Pages. `src/` is the source. `boot.js` starts the site from one release in `releases/`.
 - **Sign-in and storage:** Firebase Authentication (GitHub) and Cloud Firestore, on the free Spark plan.
 - **Notes:** readers take notes on any step, session or project, and see them all at `?p=notes`. Every note has at least one coloured tag. A note's document id starts with its place, `<path>~<place>~`, and tags are stored in the `keywords` collection.
 - **Search:** `?p=search` looks through both paths and the reader's own notes, in the browser. Each path file carries its own search index, in a JSON block named `tdp-index`.
@@ -10,7 +10,7 @@ Study paths for data engineers, on GitHub Pages. Readers sign in with GitHub, an
 
 ## Update a path
 
-Put the readable pages in `content/` (never committed) as `beginner.html` and `roadmap.html`, run `npm run publish-paths`, then commit and push `paths/`.
+Put the readable pages in `content/` (never committed) as `beginner.html` and `roadmap.html`, run `npm run publish-paths`, then commit and push. That updates Dev.
 
 ## Set up
 
@@ -27,6 +27,13 @@ The owner is the numeric GitHub user id in `firestore.rules`.
 
 `npm install`, `npx playwright install chromium`, then `npm test`. It needs Java and runs the rules and the site against local Firebase emulators. The tests that open the real paths only run when `content/` holds them. GitHub's own sign-in window can't run against the emulators, so check that part on the live site.
 
-## Versions
+## Dev and Live
 
-`version.json` and the `?v=` marks in the pages are written by `npm run build` and `npm run publish-paths` (tools/stamp.mjs), so commit them with the rest. An open page checks `version.json` when it loads, when the reader comes back to it, and every ten minutes. It loads a newer version by itself if the reader hasn't started on anything, and otherwise offers it.
+Both are served from this repository and share sign-in, progress and notes. `/` is Live and `/dev/` is Dev. Each shows one release, a folder in `releases/` that never changes once it's made.
+
+- **Change something:** `npm run release` builds the site and points Dev at it through `dev.json`. Commit and push. Live doesn't change.
+- **Go live:** the owner presses Go Live in Dev, which writes the release's id to `site/live` in Firestore. Or run `npm run go-live`, then commit and push `live.json`. The later of the two counts. `npm run go-live -- <id>` puts an older release back.
+- **While Live changes:** open pages fetch the new files, cover themselves with a notice, let saves finish, keep unfinished work and reload. If any of that fails, the page is given back and tries again later.
+- **Shared data:** Live keeps reading what Dev writes, so a change in Dev must not rename, move or reshape saved data in a way Live's release can't read. `firestore.rules` is shared too.
+- **Files outside releases:** `index.html`, `dev/index.html`, `publish.html`, `boot.js` and `config.js` are used by Live directly. Changing them changes Live as soon as they're pushed.
+- **Dev is not secret:** the switch shows only for the owner, and Dev turns other people away, but its files are in this public repository.

@@ -1,7 +1,8 @@
-// The paths sit in this public repository encrypted (paths/*.enc). The key that opens them is in Firestore,
+// The paths sit in this public repository encrypted (releases/<id>/paths/*.enc). The key that opens them is in Firestore,
 // where firestore.rules gives it only to people signed in with GitHub.
 // File layout: 384 bytes of RSA-wrapped AES key, 12 bytes of IV, then the gzipped page under AES-GCM.
 import { doc, getDocFromServer } from "firebase/firestore";
+import { BOOT } from "./env.js";
 import { PATHS } from "./paths.js";
 import { learnPlaces } from "./places.js";
 
@@ -13,7 +14,7 @@ async function privateKey(db) {
 
 // The path's HTML, or null when it hasn't been published yet.
 export async function loadPath(db, id) {
-  const [key, file] = await Promise.all([opener ??= privateKey(db), fetch(`paths/${id}.enc`, { cache: "no-cache" })]);
+  const [key, file] = await Promise.all([opener ??= privateKey(db), fetch(`${BOOT.base}paths/${id}.enc`)]);
   if (!key || file.status === 404) return null;
   if (!file.ok) throw new Error("paths/" + id + " " + file.status);
   const b = await file.arrayBuffer();

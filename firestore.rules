@@ -37,6 +37,15 @@ service cloud.firestore {
       allow create: if isOwner();
     }
 
+    // Which release Live shows. The Go Live button in Dev writes it; every page reads it before sign-in.
+    match /site/live {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['id', 'at'])
+        && request.resource.data.id is string && request.resource.data.id.matches('^[0-9a-f]{10}$')
+        && request.resource.data.at == request.time;
+    }
+
     // Each learner's progress and notes: that learner only, the site owner included.
     match /users/{uid}/{path}/{doc} {
       allow read, delete: if viaGithub() && request.auth.uid == uid;

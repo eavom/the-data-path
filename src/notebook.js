@@ -3,6 +3,7 @@
 // Buttons use data-nb: the paths listen for data-act and other names on the whole document.
 import { collection, doc, onSnapshot, setDoc, writeBatch } from "firebase/firestore";
 import { esc } from "./firebase.js";
+import { keptFor, unpackDrafts } from "./keep.js";
 import { placeInfo, placeOf } from "./places.js";
 
 export const COLORS = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
@@ -18,7 +19,7 @@ export const failed = e => e.code === "permission-denied" ? "Couldn't save. The 
 
 export function openNotebook(db, uid) {
   const notesCol = collection(db, "users", uid, "notes"), tagsCol = collection(db, "users", uid, "keywords");
-  const seen = { notes: false, tags: false }, listeners = new Set(), drafts = new Map();
+  const seen = { notes: false, tags: false }, listeners = new Set(), drafts = unpackDrafts(keptFor(uid)?.drafts || []);
   let busy = 0;
   const nb = {
     notes: [], tags: [], ready: false, broken: false, drafts,

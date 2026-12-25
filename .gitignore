@@ -1,5 +1,6 @@
 node_modules/
 # The study paths are only for signed-in readers. Only the encrypted copies in paths/ belong here.
 content/
+build/
 *.log
 .firebase/

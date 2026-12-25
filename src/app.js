@@ -9,25 +9,36 @@ import { placeHere, placeInfo } from "./places.js";
 import { makeStore } from "./store.js";
 import { openNotes } from "./notes.js";
 import { openSearch } from "./search.js";
+import { BOOT, devStrip, devSwitch, isOwner, onDev, wait, wireEnv } from "./env.js";
+import { keep, keptFor, packDrafts } from "./keep.js";
 import { watchVersion } from "./update.js";
 
 const site = document.querySelector("#site");
 const params = new URLSearchParams(location.search), page = params.get("p");
 const wanted = PATHS.find(p => p.id === page) || { notes: { name: "your notes" }, search: { name: "search" } }[page];
-const wait = ms => new Promise(r => setTimeout(r, ms));
 const keysOf = uid => PATHS.flatMap(p => p.keys.map(k => k + ":" + uid));
-let shown, store, nb;
+let shown, store, nb, view = null, working = false, leaving = false; // working: signing in or deleting an account, which a reload would cut short
 const unsaved = () => !!(store?.unsaved() || nb?.unsaved());
-const saving = () => !!(store?.unsaved() || nb?.saving());
+const saving = () => !!(working || store?.unsaved() || nb?.saving());
+
+// Before this page goes away for a new version, or for Dev or Live: saves finish, and unfinished work is kept for the next page.
+async function settle() {
+  for (let i = 0; i < 60 && saving(); i++) await wait(200);
+  if (saving() || !keep({ uid: shown, drafts: nb ? packDrafts(nb.drafts) : [], view: view?.() })) return false;
+  leaving = true; setTimeout(() => { leaving = false; }, 20000); // in case the page stays after all
+  return true;
+}
+const leave = async url => { if (!(await settle())) { say("Your last change isn't saved yet. Check your connection and try again."); return false; } location.href = url; return true; };
 
 const GH = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>';
 
-const bar = (user, here) => `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<nav class="tdp-links" aria-label="Site">${[["search", "Search"], ["notes", "Notes"]].map(([p, t]) => `<a class="tdp-link" href="?p=${p}"${page === p ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav><span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button></div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
+const bar = (user, here) => devStrip() + `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<nav class="tdp-links" aria-label="Site">${[["search", "Search"], ["notes", "Notes"]].map(([p, t]) => `<a class="tdp-link" href="?p=${p}"${page === p ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>${devSwitch(user)}<span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button></div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
 const say = t => { const m = document.querySelector("#tdp-msg"); if (m) { m.textContent = t; m.hidden = !t; } };
 
 function clearLocal(uid) { try { keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
 
-function wireSignOut(user) {
+function wireBar(user) {
+  wireEnv(leave);
   let forced = false;
   document.querySelector("#tdp-out").addEventListener("click", async e => {
     const b = e.currentTarget; b.disabled = true;
@@ -52,21 +63,26 @@ function landing(note) {
 ${cards(false)}
 <p class="tdp-small">You need a GitHub account to use the site. It receives your GitHub name, picture and email address to know who you are, and gets no access to your repositories. Progress and notes are kept under your account, and other readers can't see them.</p></main>`;
   document.querySelector("#tdp-signin").addEventListener("click", async e => {
-    const b = e.currentTarget; b.disabled = true; say("");
+    const b = e.currentTarget; b.disabled = working = true; say("");
     try { await signIn(); } catch (err) { say(signInError(err)); b.disabled = false; }
+    working = false;
   });
+}
+
+function notForYou() {
+  site.innerHTML = `<main class="tdp-main"><h1>This is the Dev version</h1><p class="tdp-lead">It's only for the site's owner.</p><p class="tdp-find"><a href="${esc(BOOT.root + location.search + location.hash)}">Go to The Data Path</a></p></main>`;
 }
 
 function home(user) {
   document.title = "The Data Path";
   site.innerHTML = bar(user) + `<main class="tdp-main"><h1>Choose a path</h1><p class="tdp-lead">Each path keeps its own progress. You can follow both.</p><p class="tdp-find"><a href="?p=search">Search</a> <a href="?p=search#adv=1">Advanced search</a></p>${cards(true)}
 <details class="tdp-acct"><summary>Your data</summary><p>This removes your progress and notes in every path, your Notes page, and your account on this site. It can't be undone. Your GitHub account isn't affected.</p><button type="button" id="tdp-del">Delete my data</button></details></main>`;
-  wireSignOut(user);
+  wireBar(user);
   let sure = false;
   document.querySelector("#tdp-del").addEventListener("click", async e => {
     const b = e.currentTarget;
     if (!sure) { sure = true; b.textContent = "Click again to delete everything"; return; }
-    b.disabled = true;
+    b.disabled = working = true;
     try {
       // Firebase only deletes an account right after a sign-in, so confirm it first: then nothing is half deleted.
       await confirmIdentity(user);
@@ -74,6 +90,7 @@ function home(user) {
       clearLocal(user.uid);
       await deleteUser(user);
     } catch (err) { b.disabled = false; sure = false; b.textContent = "Delete my data"; say(String(err && err.code).startsWith("auth/") ? signInError(err) : "Your data wasn't fully deleted. Check your connection and try again."); }
+    working = false;
   });
 }
 
@@ -104,7 +121,7 @@ function makeDrawer(path) {
   pill.addEventListener("click", () => { set(true); el.querySelector("textarea,[data-nb=new]")?.focus(); });
   el.querySelector(".d-close").addEventListener("click", () => { set(false); pill.focus(); });
   addEventListener("hashchange", show);
-  return { open: () => set(true), start: () => { pill.hidden = false; show(); }, count };
+  return { open: () => set(true), isOpen: () => !el.hidden, start: () => { pill.hidden = false; show(); }, count };
 }
 
 // Takes a search result to its exact place: one session or question (open), or the line that holds a piece of text (find).
@@ -123,10 +140,24 @@ function showResult(root) {
   }, 60);
 }
 
+let pathMark, dialogPlace;
+const digest = async t => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))));
+// Puts the reader back where they were: the same test question, answer, timer and open notes.
+function restore(user, path) {
+  view = () => ({ path: path.id, hash: location.hash, of: pathMark, state: window.TDP.hold?.(), drawer: drawer.isOpen(), dialog: document.querySelector("#dlg:not([hidden]) #nbx") && dialogPlace, y: scrollY });
+  const was = keptFor(user.uid)?.view;
+  if (!was || was.path !== path.id || was.hash !== location.hash) return;
+  // A question list from another edition of the path might not fit this one.
+  if (was.state && was.of === pathMark) window.TDP.resume?.(was.state);
+  if (was.dialog) window.TDP.open?.(was.dialog);
+  if (was.drawer) drawer.open();
+  scrollTo({ top: was.y, behavior: "instant" });
+}
+
 async function openPath(user, path) {
   document.title = path.name + " · The Data Path";
   site.innerHTML = bar(user, path.name) + '<p class="tdp-wait" id="tdp-wait" role="status">Loading your progress…</p>';
-  wireSignOut(user);
+  wireBar(user);
   const waiting = document.querySelector("#tdp-wait");
   const failed = t => { waiting.innerHTML = `${esc(t)} <button type="button">Try again</button>`; waiting.querySelector("button").addEventListener("click", () => location.reload()); };
   let html;
@@ -135,12 +166,13 @@ async function openPath(user, path) {
   catch { return failed("Couldn't load this path. Check your connection."); }
   if (!html) return failed("This path hasn't been published yet.");
 
+  pathMark = await digest(html);
   const root = document.createElement("div");
   root.id = "tdp-path"; root.hidden = true;
   site.after(root);
   const slow = setTimeout(() => failed("Your progress is taking a long time to load. Check your connection."), 15000);
   store = makeStore(db, user.uid, path.id, {
-    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); drawer.start(); showResult(root); },
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); drawer.start(); showResult(root); restore(user, path); },
     onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
   });
   window.claude = store.claude;
@@ -148,7 +180,7 @@ async function openPath(user, path) {
   nb = openNotebook(db, user.uid);
   const label = place => { const c = nb.at(path.id, place).length; return c ? `Notes (${c})` : "Add notes"; };
   window.TDP = { key: ":" + user.uid, edited: store.edited,
-    notes: (el, place) => mountPlace(nb, el, path.id, place),
+    notes: (el, place) => { dialogPlace = place; mountPlace(nb, el, path.id, place); },
     noteLabel: place => `<span data-nbc="${esc(place)}">${label(place)}</span>` };
   drawer = makeDrawer(path);
   nb.watch(() => { for (const e of document.querySelectorAll("[data-nbc]")) { const t = label(e.dataset.nbc); if (e.textContent !== t) e.textContent = t; } drawer.count(); });
@@ -158,7 +190,7 @@ async function openPath(user, path) {
 function notesPage(user) {
   document.title = "Notes · The Data Path";
   site.innerHTML = bar(user) + '<div id="tdp-notes"></div>';
-  wireSignOut(user);
+  wireBar(user);
   moveOldNotes(db, user.uid).catch(() => {}); // tried again on the next visit
   nb = openNotebook(db, user.uid);
   openNotes(db, nb, document.querySelector("#tdp-notes"), params);
@@ -167,20 +199,21 @@ function notesPage(user) {
 function searchPage(user) {
   document.title = "Search · The Data Path";
   site.innerHTML = bar(user) + '<div id="tdp-search"></div>';
-  wireSignOut(user);
+  wireBar(user);
   moveOldNotes(db, user.uid).catch(() => {}).then(() => openSearch(db, user.uid, document.querySelector("#tdp-search")));
 }
 
-addEventListener("beforeunload", e => { if (unsaved()) e.preventDefault(); });
+addEventListener("beforeunload", e => { if (unsaved() && !leaving) e.preventDefault(); });
 
-watchVersion({ path: PATHS.includes(wanted) ? page : null, unsaved, saving });
+watchVersion({ db, settle });
 
 if (!configured) landing("Sign-in isn't set up yet.");
 else onAuthStateChanged(auth, user => {
   const uid = user ? user.uid : null;
   if (shown !== undefined) { if (shown !== uid) { store = nb = null; location.reload(); } return; }
   shown = uid;
-  if (!user) landing(wanted ? "Sign in to open " + (PATHS.includes(wanted) ? "the " : "") + wanted.name + "." : "");
+  if (user && onDev && !isOwner(user)) notForYou();
+  else if (!user) landing(wanted ? "Sign in to open " + (PATHS.includes(wanted) ? "the " : "") + wanted.name + "." : "");
   else if (page === "notes") notesPage(user);
   else if (page === "search") searchPage(user);
   else if (wanted) openPath(user, wanted);

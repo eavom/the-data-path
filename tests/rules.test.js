@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, deleteDoc, collection, getDocs } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, serverTimestamp } from "firebase/firestore";
 
 let env;
 const github = id => ({ firebase: { sign_in_provider: "github.com", identities: { "github.com": [id] } } });
@@ -58,4 +58,12 @@ test("a note needs a tag, and notes are private", async () => {
   await assertFails(setDoc(doc(ann, "users/ann/keywords/k2"), { name: "", color: 5 }));
   await assertFails(getDocs(collection(bob, "users/ann/notes")));
   await assertFails(getDocs(collection(bob, "users/ann/keywords")));
+});
+test("only the owner names the release Live shows, and everyone can read it", async () => {
+  const own = as("own", github("23267418")), ann = as("ann", github("1")), good = { id: "0123456789", at: serverTimestamp() };
+  await assertFails(setDoc(doc(ann, "site/live"), good));
+  await assertFails(setDoc(doc(own, "site/live"), { ...good, id: "../elsewhere" }));
+  await assertFails(setDoc(doc(own, "site/live"), { ...good, at: new Date(4e12) }));
+  await assertSucceeds(setDoc(doc(own, "site/live"), good)); await assertSucceeds(setDoc(doc(own, "site/live"), good));
+  await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), "site/live")));
 });
