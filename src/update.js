@@ -52,9 +52,9 @@ export function watchVersion({ db, settle }) {
   async function check(quiet) {
     last = Date.now();
     try {
-      const r = await fetch(`${BOOT.root}${BOOT.env}.json`, { cache: "no-cache" }), to = await r.json();
-      if (!onDev) return upgrade(to);
-      if (to.id === BOOT.id || !(to.at > BOOT.at)) return;
+      if (!onDev) return upgrade(await (await fetch(BOOT.root + "live.json", { cache: "no-cache" })).json());
+      const to = await BOOT.current("dev");
+      if (!to || to.id === BOOT.id || !(to.at > BOOT.at)) return;
       if (quiet && !touched && await settle()) location.reload(); else offer();
     } catch { /* offline: the next check tries again */ }
   }

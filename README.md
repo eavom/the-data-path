@@ -32,8 +32,9 @@ The owner is the numeric GitHub user id in `firestore.rules`.
 Both are served from this repository and share sign-in, progress and notes. `/` is Live and `/dev/` is Dev. Each shows one release, a folder in `releases/` that never changes once it's made.
 
 - **Change something:** `npm run release` builds the site and points Dev at it through `dev.json`. Commit and push. Live doesn't change.
-- **Go live:** the owner presses Go Live in Dev, which writes the release's id to `site/live` in Firestore. Or run `npm run go-live`, then commit and push `live.json`. The later of the two counts. `npm run go-live -- <id>` puts an older release back.
+- **Branches:** the owner picks a branch in Dev's header, or opens `/dev/?branch=name`. `npm run release` publishes the branch that's checked out. GitHub Pages serves `main` only, so another branch's release is written to a checkout of `main` in `.main/`; push both. `boot.js`, the HTML pages and `firestore.rules` always come from `main`. A deleted branch leaves the list at the next release.
+- **Go live:** the owner presses Go Live in Dev, which writes the release's id to `site/live` in Firestore. Or run `npm run go-live`, then commit and push `live.json`. The later of the two counts. `npm run go-live -- <branch>` uses another branch, and an id in its place puts an older release back.
 - **While Live changes:** open pages fetch the new files, cover themselves with a notice, let saves finish, keep unfinished work and reload. If any of that fails, the page is given back and tries again later.
 - **Shared data:** Live keeps reading what Dev writes, so a change in Dev must not rename, move or reshape saved data in a way Live's release can't read. `firestore.rules` is shared too.
 - **Files outside releases:** `index.html`, `dev/index.html`, `publish.html`, `boot.js` and `config.js` are used by Live directly. Changing them changes Live as soon as they're pushed.
-- **Dev is not secret:** the switch shows only for the owner, and Dev turns other people away, but its files are in this public repository.
+- **Dev is not secret:** the switch shows only for the owner, and Dev sends other people to Live, but its files are in this public repository.

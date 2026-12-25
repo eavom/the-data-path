@@ -9,7 +9,7 @@ import { placeHere, placeInfo } from "./places.js";
 import { makeStore } from "./store.js";
 import { openNotes } from "./notes.js";
 import { openSearch } from "./search.js";
-import { BOOT, devStrip, devSwitch, isOwner, onDev, wait, wireEnv } from "./env.js";
+import { BOOT, branchPicker, devMark, devRow, devSwitch, isOwner, onDev, wait, wireEnv } from "./env.js";
 import { keep, keptFor, packDrafts } from "./keep.js";
 import { watchVersion } from "./update.js";
 
@@ -28,11 +28,11 @@ async function settle() {
   leaving = true; setTimeout(() => { leaving = false; }, 20000); // in case the page stays after all
   return true;
 }
-const leave = async url => { if (!(await settle())) { say("Your last change isn't saved yet. Check your connection and try again."); return false; } location.href = url; return true; };
+const leave = async url => { if (!(await settle())) { say("Your last change isn't saved yet. Check your connection and try again."); return false; } if (url === location.href) location.reload(); else location.href = url; return true; };
 
 const GH = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>';
 
-const bar = (user, here) => devStrip() + `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<nav class="tdp-links" aria-label="Site">${[["search", "Search"], ["notes", "Notes"]].map(([p, t]) => `<a class="tdp-link" href="?p=${p}"${page === p ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>${devSwitch(user)}<span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button></div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
+const bar = (user, here) => `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${devMark()}${branchPicker()}${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<nav class="tdp-links" aria-label="Site">${[["search", "Search"], ["notes", "Notes"]].map(([p, t]) => `<a class="tdp-link" href="?p=${p}"${page === p ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>${devSwitch(user)}<span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button>${devRow()}</div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
 const say = t => { const m = document.querySelector("#tdp-msg"); if (m) { m.textContent = t; m.hidden = !t; } };
 
 function clearLocal(uid) { try { keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
@@ -50,7 +50,7 @@ function wireBar(user) {
     store = nb = null;
     clearLocal(user.uid);
     await signOut(auth);
-    location.href = "./";
+    location.href = BOOT.root;
   });
 }
 
@@ -69,8 +69,15 @@ ${cards(false)}
   });
 }
 
-function notForYou() {
-  site.innerHTML = `<main class="tdp-main"><h1>This is the Dev version</h1><p class="tdp-lead">It's only for the site's owner.</p><p class="tdp-find"><a href="${esc(BOOT.root + location.search + location.hash)}">Go to The Data Path</a></p></main>`;
+// Dev, for anyone but the owner: a short notice, then the same page on Live. Nothing of Dev is drawn first.
+function turnAway(user) {
+  const live = BOOT.root + location.search + location.hash, go = () => location.replace(live);
+  document.title = "Taking you to The Data Path";
+  document.documentElement.classList.remove("tdp-ondev");
+  site.innerHTML = `<main class="tdp-away"><svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><path fill="currentColor" d="M12 1.5a5.25 5.25 0 0 0-5.25 5.25V9.5H6A2.5 2.5 0 0 0 3.5 12v8A2.5 2.5 0 0 0 6 22.5h12a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 18 9.5h-.75V6.75A5.25 5.25 0 0 0 12 1.5Zm2.75 8h-5.5V6.75a2.75 2.75 0 0 1 5.5 0V9.5ZM12 13.25a1.75 1.75 0 0 1 1 3.19v1.81a1 1 0 0 1-2 0v-1.81a1.75 1.75 0 0 1 1-3.19Z"/></svg>
+<div role="alert"><h1>You don't have access to this page</h1><p>We're taking you to The Data Path.${user ? "" : " If this page is yours, sign in there first."}</p></div><div class="tdp-away-bar" aria-hidden="true"><i></i></div><a href="${esc(live)}">Go there now</a></main>`;
+  site.querySelector("a").addEventListener("click", e => { e.preventDefault(); go(); });
+  setTimeout(go, 4500);
 }
 
 function home(user) {
@@ -210,9 +217,9 @@ watchVersion({ db, settle });
 if (!configured) landing("Sign-in isn't set up yet.");
 else onAuthStateChanged(auth, user => {
   const uid = user ? user.uid : null;
-  if (shown !== undefined) { if (shown !== uid) { store = nb = null; location.reload(); } return; }
+  if (shown !== undefined) { if (shown !== uid) { store = nb = null; if (onDev && !uid) location.replace(BOOT.root); else location.reload(); } return; }
   shown = uid;
-  if (user && onDev && !isOwner(user)) notForYou();
+  if (onDev && !(user && isOwner(user))) turnAway(user);
   else if (!user) landing(wanted ? "Sign in to open " + (PATHS.includes(wanted) ? "the " : "") + wanted.name + "." : "");
   else if (page === "notes") notesPage(user);
   else if (page === "search") searchPage(user);
