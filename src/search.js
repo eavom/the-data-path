@@ -13,7 +13,7 @@ const SOURCES = [...PATHS.map(p => [p.id, p.name]), ["notes", "Notes page"]];
 const fold = s => String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const wordStart = (text, w) => { for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) if (!i || !/[\p{L}\p{N}]/u.test(text[i - 1])) return true; return false; };
 
-async function load(db, uid) {
+export async function loadSearch(db, uid) {
   const items = [], topics = {}, notReady = [];
   const mine = c => getDocs(collection(db, "users", uid, c)).then(s => s.docs.map(d => ({ ...d.data(), id: d.id })));
   const [indexes, notes, tags, beginner] = await Promise.all([loadIndexes(db), mine("notes"), mine("keywords"), mine("beginner")]);
@@ -123,7 +123,7 @@ export function openSearch(db, uid, root) {
   });
 
   $("s-q").focus();
-  load(db, uid).then(d => {
+  loadSearch(db, uid).then(d => {
     data = d; tags = new Set([...tags].filter(id => d.tags.some(t => t.id === id)));
     $("s-topic").insertAdjacentHTML("beforeend", PATHS.filter(p => d.topics[p.id]).map(p => `<optgroup label="${esc(p.name)}">${d.topics[p.id].map(([id, n]) => `<option value="${esc(p.id + ":" + id)}">${esc(n)}</option>`).join("")}</optgroup>`).join(""));
     $("s-topic").value = saved.get("topic") || ""; if ($("s-topic").selectedIndex < 0) $("s-topic").value = "";

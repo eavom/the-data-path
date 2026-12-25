@@ -36,7 +36,7 @@
     const all = await branches();
     if (!all.has(want)) stored(want = MAIN); // the branch is gone
     const now = all.get(want), base = root + "releases/" + now.id + "/";
-    window.TDP_BOOT = { env: "dev", root, base, id: now.id, at: now.at, branch: want, branches: [...all.keys()], choose: stored, current, remember() {} };
+    window.TDP_BOOT = { env: "dev", root, base, id: now.id, at: now.at, branch: want, branches: [...all.keys()], choose: stored, current, main: async () => (await branches()).get(MAIN), remember() {} };
     document.documentElement.style.visibility = "hidden"; // until the styles are here
     const styles = add("link", { rel: "stylesheet", href: base + "site.css" }).catch(() => {}).then(() => { document.documentElement.style.visibility = ""; });
     await Promise.all([styles, add("script", { src: base + "app.js" })]);

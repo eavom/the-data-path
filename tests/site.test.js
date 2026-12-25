@@ -305,7 +305,7 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
     assert.equal(await release(p), id); assert.match(await p.title(), /^Dev · /); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "true");
     await p.click("#tdp-pill"); assert.equal(await p.inputValue("#tdp-drawer [data-f=text]"), "across"); await p.click("#tdp-drawer [data-nb=cancel]"); await p.click(".d-close");
     await shot(p, "dev"); await p.evaluate(() => scrollTo(0, 900)); await shot(p, "dev-scrolled"); await p.evaluate(() => scrollTo(0, 0)); await p.click("#tdp-go button"); await shot(p, "dev-confirm"); await fits(p); await shot(p, "dev-phone"); await p.setViewportSize({ width: 1200, height: 850 });
-    await p.click("#tdp-dev button:has-text('Yes, put main live')");
+    await p.click("#tdp-dev button:has-text('Yes, go live')");
     // The other reader is told at once, without doing anything.
     await other.waitForSelector("#tdp-up"); await onRelease(other, id); assert.equal(await other.locator("#tdp-env").count(), 0);
     await p.click("#tdp-dev button:has-text('Open Live')"); await p.waitForURL(base); await onRelease(p, id);
@@ -321,7 +321,7 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
   } finally { files = {}; await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "site/live"))); await other.context().close(); await p.context().close(); }
 });
 
-test("the owner views any branch on Dev, and Go Live names the branch", { skip: !real }, async () => {
+test("the owner views any branch on Dev and merges it into main; only main can go live", { skip: !real }, async () => {
   const p = await open();
   try {
     await p.goto(base); const main = deploy("dev", "a"), trial = branch("new-look/<b>", "b"); await signIn(p, "owner", "23267418"); await p.goto(base + "dev/?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
@@ -333,8 +333,24 @@ test("the owner views any branch on Dev, and Go Live names the branch", { skip: 
     await fits(p); await shot(p, "branch-phone"); await p.setViewportSize({ width: 1200, height: 850 });
     // Another branch's news doesn't matter here; this branch's does.
     deploy("dev", "c"); branch("new-look/<b>", "b"); await back(p); await p.waitForTimeout(500); assert.equal(await p.locator("#tdp-new").count(), 0);
-    await p.click("#tdp-go button"); assert.match(await p.textContent("#tdp-dev p"), /"new-look\/<b>" on Live for everyone. It isn't the main branch/); await shot(p, "branch-confirm");
-    await p.click("#tdp-dev button:has-text('Cancel')"); await p.waitForSelector("#tdp-go button");
+    // It can't go live. It can go to main, which GitHub does; Live stays as it is.
+    assert.deepEqual(await p.locator("#tdp-go button").allTextContents(), ["Merge to main"]);
+    const asked = []; let fail = true; await p.route("https://api.github.com/**", r => {
+      const q = r.request(), at = new URL(q.url()).pathname.replace("/repos/eavom/the-data-path", ""), json = (o, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*" }, json: o });
+      if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type,accept" } });
+      asked.push([q.method(), at, q.postDataJSON()]);
+      if (at.startsWith("/git/ref/")) return json({ object: { sha: "5ha" } });
+      if (at === "/git/refs") { if (!fail) setTimeout(() => { const d = JSON.parse(files["dev.json"]); d.id = d.branches.main.id = trial; d.at = d.branches.main.at = Date.now(); files["dev.json"] = JSON.stringify(d); }, 300); return json({}, 201); }
+      return json({ workflow_runs: fail ? [{ conclusion: "failure" }] : [] });
+    });
+    const was = files["live.json"];
+    await p.click("#tdp-go button"); assert.match(await p.textContent("#tdp-dev p"), /"new-look\/<b>" Dev's main. Live doesn't change/); await shot(p, "branch-confirm");
+    await p.click("#tdp-dev button:has-text('Cancel')"); await p.click("#tdp-go button"); await p.click("#tdp-dev button:has-text('Yes, merge to main')");
+    await p.waitForSelector("#tdp-dev p:has-text(\"Main didn't change. GitHub couldn't merge it\")"); fail = false; asked.length = 0; await p.click("#tdp-dev button:has-text('Try again')");
+    await p.waitForSelector("#tdp-dev p:has-text(\"Dev's main now has\")"); await shot(p, "branch-merged");
+    assert.deepEqual(asked[1], ["POST", "/git/refs", { ref: "refs/heads/merge-into-main/new-look/<b>", sha: "5ha" }]); assert.equal(files["live.json"], was);
+    await p.click("#tdp-dev button:has-text('View main')"); await onRelease(p, trial); await p.waitForSelector("#tdp-go button:has-text('Go Live')"); assert.equal(await p.inputValue("#tdp-branch"), "main");
+    await p.selectOption("#tdp-branch", "new-look/<b>"); await p.waitForSelector("#tdp-go:has-text('Same as main')"); deploy("dev", "c");
     // A link can name the branch, and a branch that's gone gives main.
     await p.goto(base + "dev/?branch=main"); await onRelease(p, "c".repeat(10)); assert.equal(p.url(), base + "dev/");
     await p.goto(base + "dev/?branch=gone"); await onRelease(p, "c".repeat(10)); assert.equal(await p.inputValue("#tdp-branch"), "main");
@@ -347,4 +363,14 @@ test("a branch's release leaves main's alone, and deleted branches drop off", ()
   const one = withRelease({ id: "m", at: 1, recent: ["m"] }, "x", "r1", 2, ["main", "x"]);
   assert.deepEqual(one, { id: "m", at: 1, branches: { main: { id: "m", at: 1 }, x: { id: "r1", at: 2 } }, recent: ["r1", "m"] });
   assert.deepEqual(withRelease(one, "main", "m2", 3, ["main"]), { id: "m2", at: 3, branches: { main: { id: "m2", at: 3 } }, recent: ["m2", "r1", "m"] });
+});
+
+test("progress names the next thing on each path", { skip: !real }, async () => {
+  const { beginnerUnits, roadmapUnits, summary } = await import("../src/units.js"), read = p => JSON.parse(readFileSync(`content/${p}.html`, "utf8").match(/id="tdp-index">(.*?)<\/script>/s)[1]);
+  const b = read("beginner"), r = read("roadmap"), P = [{ id: "beginner" }, { id: "roadmap" }];
+  const fresh = summary(P[0], beginnerUnits(b.items, {}), b.topics); assert.equal(fresh.units.length, 30); assert.equal(fresh.started, false); assert.equal(fresh.next.n, 1);
+  const day1 = beginnerUnits(b.items, {})[0].parts, done = { done: {}, drill: {}, proj: {}, test: { 1: { s: 7, of: 10 } } };
+  for (const x of day1) if (x.kind === "step") done.done[x.href.split("#step-")[1]] = 1; else if (x.kind === "practice") for (let k = 0; k < 40; k++) done.drill[x.href.split("#practice-")[1] + ":" + k] = 1;
+  const after = summary(P[0], beginnerUnits(b.items, done), b.topics); assert.equal(after.next.n, 2); assert.equal(after.units[0].done, after.units[0].total); assert.equal(after.done, day1.length);
+  const w = summary(P[1], roadmapUnits(r.items, { done: { [r.items.find(x => x.i).i]: "2027-01-01" } }), r.topics); assert.equal(w.units.length, 48); assert.equal(w.done, 1); assert.equal(w.next.n, 1); assert.ok(w.units.every(u => u.title && u.total));
 });

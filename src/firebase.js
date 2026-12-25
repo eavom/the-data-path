@@ -21,6 +21,14 @@ const standIn = () => cfg.emulators && new OAuthProvider("github.com").credentia
 export const signIn = () => cfg.emulators ? signInWithCredential(auth, standIn()) : signInWithPopup(auth, new GithubAuthProvider());
 export const confirmIdentity = user => cfg.emulators ? reauthenticateWithCredential(user, standIn()) : reauthenticateWithPopup(user, new GithubAuthProvider());
 
+// A GitHub key that can write to the owner's public repositories. It's asked for when needed, used once and not kept.
+export async function repoToken(user) {
+  if (cfg.emulators) return "stand-in";
+  const github = new GithubAuthProvider(); github.addScope("public_repo");
+  return GithubAuthProvider.credentialFromResult(await reauthenticateWithPopup(user, github)).accessToken;
+}
+export const cfgFast = !!cfg.emulators;
+
 export function signInError(e) {
   switch (e && e.code) {
     case "auth/popup-closed-by-user":

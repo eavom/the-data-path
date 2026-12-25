@@ -1,0 +1,40 @@
+# "Merge to main" in Dev's header. It creates the ref merge-into-main/<branch>; this merges that commit into main,
+# builds main's release for Dev, and removes the ref. Live never changes here: only live.json or Go Live does that.
+# Where main and the branch changed the same lines, the branch wins, because the owner has just chosen it.
+name: Merge a branch into main
+on:
+  push:
+    branches: ["merge-into-main/**"]
+permissions:
+  contents: write
+  pages: write
+concurrency: merge-into-main
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge
+        run: |
+          branch="${GITHUB_REF_NAME#merge-into-main/}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-ff -X theirs -m "Merge $branch into main" "$GITHUB_SHA"
+          git checkout HEAD^1 -- live.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run release
+      - name: Publish to Dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A
+          git diff --cached --quiet || git commit -m "Show main on Dev after merging ${GITHUB_REF_NAME#merge-into-main/}"
+          git push origin HEAD:main
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Remove the request
+        if: always()
+        run: git push origin --delete "$GITHUB_REF_NAME"
