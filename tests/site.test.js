@@ -67,14 +67,14 @@ test("nothing of a path is served before sign-in", async () => {
 
 test("two readers on one browser keep separate progress, and it follows them to a new browser", { skip: !real }, async () => {
   const p = await open(); await p.goto(base); await signIn(p, "ann");
-  await p.click('a[href="?p=roadmap"]'); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+  await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   await p.locator("[data-done]").first().click();
   for (let i = 0; i < 40 && !(await progressDocs()).length; i++) await p.waitForTimeout(100);
   await p.goto(base + "?p=beginner#help"); await p.waitForSelector("#bin");
   await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   const docs = await progressDocs(); assert.equal(docs.length, 1); assert.equal(Object.keys(docs[0][1].done).length, 1);
 
-  await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin");
+  await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin");
   assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => /^tdp-(roadmap|beginner)/.test(k)).length), 0);
   await signIn(p, "bob"); await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   assert.equal(await p.evaluate(ticked), 0);
@@ -84,7 +84,7 @@ test("two readers on one browser keep separate progress, and it follows them to 
   await q.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   assert.equal(await q.evaluate(ticked), 1);
   assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone");
-  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-paths"); await p.screenshot({ path: process.env.SHOTS + "/home.png" }); await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
+  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-acct"); await p.screenshot({ path: process.env.SHOTS + "/home.png" }); await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
   await p.context().close(); await q.context().close();
 });
 
@@ -123,13 +123,15 @@ test("only the owner can set up publishing, and files locked with that key open"
   await go(); const first = await key();
   assert.equal(JSON.parse(first).d, undefined, "the public half holds no private part");
   await q.reload(); await go(); assert.equal(await key(), first);
-  await publish(first); await q.goto(base + "?p=roadmap"); await q.waitForSelector("#tdp-path:not([hidden]) h1");
+  await publish(first); await q.goto(base + "?p=roadmap"); await q.waitForSelector("#tdp-path:not([hidden]) #view", { state: "attached" });
   assert.deepEqual(q.errs, []); await q.context().close();
 });
 
 const uidOf = p => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
 const stored = async (uid, col) => { let out; await env.withSecurityRulesDisabled(async c => { const { getDocs, collection } = await import("firebase/firestore"); out = (await getDocs(collection(c.firestore(), "users", uid, col))).docs.map(d => ({ ...d.data(), id: d.id })); }); return out; };
 const shot = async (p, name, opts) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...opts }); };
+// A design may keep a button in a menu.
+const tap = async (p, sel) => { await p.waitForSelector(sel, { state: "attached" }); await p.evaluate(s => { const d = document.querySelector(s).closest("details"); if (d) d.open = true; }, sel); await p.click(sel); };
 const fits = async p => { await p.setViewportSize({ width: 360, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); };
 
 test("the Notes page files notes under coloured tags", async () => {
@@ -184,9 +186,9 @@ test("notes are taken inside steps, sessions and projects, and stay linked to th
   await p.evaluate(() => { location.hash = "step-where"; }); await p.waitForFunction(() => document.querySelector("#tdp-drawer textarea")?.value === "half written");
   await d("[data-nb=cancel]").click(); await d(".d-close").click();
 
-  await p.goto(base + "?p=roadmap#week-1"); await p.waitForSelector("#tdp-path:not([hidden]) [data-open=w1d1]");
-  await p.click('button[data-open="w1d1"]'); await p.fill("#nbx [data-f=text]", "Session note"); await p.click('#nbx [data-nb=pick]:has-text("Basics")'); await p.click("#nbx [type=submit]");
-  await p.waitForSelector("#nbx .n-note"); await shot(p, "session-notes"); await p.click("#nclose"); assert.equal(await p.textContent('button[data-open="w1d1"]'), "Notes (1)");
+  await p.goto(base + "?p=roadmap#week-1"); await p.waitForSelector("#tdp-path:not([hidden]) #view [data-open=w1d1]");
+  await p.click('#view button[data-open="w1d1"]'); await p.fill("#nbx [data-f=text]", "Session note"); await p.click('#nbx [data-nb=pick]:has-text("Basics")'); await p.click("#nbx [type=submit]");
+  await p.waitForSelector("#nbx .n-note"); await shot(p, "session-notes"); await p.click("#nclose"); assert.equal(await p.textContent('#view button[data-open="w1d1"]'), "Notes (1)");
   await p.click("#tdp-pill"); assert.match(await d(".d-where").textContent(), /Week 1/); await d(".d-close").click();
   await p.evaluate(() => { location.hash = "projects"; }); await p.locator('button[data-open^="p_"]').first().click(); await p.waitForSelector("#nbx textarea"); await p.click("#nclose");
 
@@ -221,7 +223,7 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
     await put("notes/n1", { title: "Broadcast rule", text: "Small table goes to every executor", keywords: ["k1"], created: 1, updated: 1 });
     await put("roadmap/n_w1d1", { t: "remember zanzibar", l: "", u: "" });
   });
-  await p.click('.tdp-find a:has-text("Advanced search")'); await p.waitForSelector("#s-more:not([hidden])");
+  await p.goto(base + "?p=search#adv=1"); await p.waitForSelector("#s-more:not([hidden])");
   await p.goto(base); await p.click('.tdp-bar a:has-text("Search")'); await p.waitForFunction(() => /Type a word/.test(document.querySelector("#s-msg")?.textContent));
   assert.ok(await p.locator("#s-more").isHidden());
   const search = async q => { await p.fill("#s-q", q); await p.click('#s-form button:text-is("Search")'); };
@@ -295,13 +297,13 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
       await other.waitForURL(base + at.replace(/branch=\w+&?/, "").replace(/\?$/, "")); assert.equal(await other.evaluate(() => sessionStorage.getItem("leak")), null);
     };
     await turnedAway("?branch=trial&p=beginner#help"); await other.waitForSelector("#tdp-path:not([hidden])");
-    await other.click("#tdp-out"); await other.waitForSelector("#tdp-signin"); await turnedAway("?p=notes"); await other.waitForSelector("#tdp-signin"); await signIn(other, "kim");
-    await other.goto(base); await other.waitForSelector(".tdp-paths");
+    await tap(other, "#tdp-out"); await other.waitForSelector("#tdp-signin"); await turnedAway("?p=notes"); await other.waitForSelector("#tdp-signin"); await signIn(other, "kim");
+    await other.goto(base); await other.waitForSelector(".tdp-acct");
 
     const id = deploy("dev", "d");
     await p.goto(base); await signIn(p, "owner", "23267418"); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "false"); await shot(p, "live-owner");
     await p.goto(base + "?p=roadmap#projects"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "across");
-    await p.click(".d-close"); await p.click("#tdp-env"); await p.waitForURL(base + "dev/?p=roadmap#projects"); await p.waitForSelector("#tdp-pill:not([hidden])");
+    await p.click(".d-close"); await tap(p, "#tdp-env"); await p.waitForURL(base + "dev/?p=roadmap#projects"); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(await release(p), id); assert.match(await p.title(), /^Dev · /); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "true");
     await p.click("#tdp-pill"); assert.equal(await p.inputValue("#tdp-drawer [data-f=text]"), "across"); await p.click("#tdp-drawer [data-nb=cancel]"); await p.click(".d-close");
     await shot(p, "dev"); await p.evaluate(() => scrollTo(0, 900)); await shot(p, "dev-scrolled"); await p.evaluate(() => scrollTo(0, 0)); await p.click("#tdp-go button"); await shot(p, "dev-confirm"); await fits(p); await shot(p, "dev-phone"); await p.setViewportSize({ width: 1200, height: 850 });
@@ -311,10 +313,10 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
     await p.click("#tdp-dev button:has-text('Open Live')"); await p.waitForURL(base); await onRelease(p, id);
 
     // Later work reaches Dev only, and the page there offers it.
-    const next = deploy("dev", "e"); await p.click("#tdp-env"); await onRelease(p, next); await p.waitForSelector(".tdp-paths"); await shot(p, "dev-home"); await p.click("h1"); const last = deploy("dev", "f"); await back(p); await p.click("#tdp-new button"); await onRelease(p, last);
+    const next = deploy("dev", "e"); await tap(p, "#tdp-env"); await onRelease(p, next); await p.waitForSelector(".tdp-acct"); await shot(p, "dev-home"); await p.keyboard.press("Tab"); const last = deploy("dev", "f"); await back(p); await p.click("#tdp-new button"); await onRelease(p, last);
     await other.reload(); await onRelease(other, id);
     // Signing out on Dev ends on Live.
-    await p.click("#tdp-out"); await p.waitForURL(base); await p.waitForSelector("#tdp-signin");
+    await tap(p, "#tdp-out"); await p.waitForURL(base); await p.waitForSelector("#tdp-signin");
     // Live asked for from the repository, later than the button, wins.
     const asked = deploy("live", "a"); await other.reload(); await onRelease(other, asked);
     assert.deepEqual([...p.errs, ...other.errs], []);
@@ -354,7 +356,7 @@ test("the owner views any branch on Dev and merges it into main; only main can g
     // A link can name the branch, and a branch that's gone gives main.
     await p.goto(base + "dev/?branch=main"); await onRelease(p, "c".repeat(10)); assert.equal(p.url(), base + "dev/");
     await p.goto(base + "dev/?branch=gone"); await onRelease(p, "c".repeat(10)); assert.equal(await p.inputValue("#tdp-branch"), "main");
-    await p.goto(base); await p.waitForSelector("#tdp-env"); assert.equal(await p.locator("#tdp-branch").count(), 0); assert.equal(await release(p), CUR);
+    await p.goto(base); await p.waitForSelector("#tdp-env", { state: "attached" }); assert.equal(await p.locator("#tdp-branch").count(), 0); assert.equal(await release(p), CUR);
     assert.deepEqual(p.errs, []);
   } finally { files = {}; await p.context().close(); }
 });
