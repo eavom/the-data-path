@@ -5,6 +5,7 @@ Study paths for data engineers, on GitHub Pages. Readers sign in with GitHub, an
 - **Site:** static files at the root of this repository. `src/` is the source; `npm run build` writes `assets/app.js` and `assets/publish.js`. When you change a script or style, raise the `?v=` number in the HTML files so browsers fetch the new one.
 - **Sign-in and storage:** Firebase Authentication (GitHub) and Cloud Firestore, on the free Spark plan.
 - **Notes:** each reader's own notes and coloured keywords, at `?p=notes`. Every note has at least one keyword.
+- **Search:** `?p=search` looks through both paths and the reader's own notes, in the browser. Each path file carries its own search index, in a JSON block named `tdp-index`.
 - **The paths themselves** are not in this repository, because anything here can be read without signing in. The owner uploads them to Firestore from `publish.html`, and `firestore.rules` only serves them to signed-in GitHub users.
 
 ## Set up

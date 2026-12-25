@@ -4,17 +4,18 @@ import { auth, db, configured, signIn, confirmIdentity, signInError, esc } from 
 import { PATHS } from "./paths.js";
 import { makeStore } from "./store.js";
 import { openNotes } from "./notes.js";
+import { openSearch } from "./search.js";
 
 const site = document.querySelector("#site");
-const page = new URLSearchParams(location.search).get("p");
-const wanted = PATHS.find(p => p.id === page) || (page === "notes" ? { id: "notes", name: "Notes" } : undefined);
+const params = new URLSearchParams(location.search), page = params.get("p");
+const wanted = PATHS.find(p => p.id === page) || { notes: { name: "your notes" }, search: { name: "search" } }[page];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const keysOf = uid => PATHS.flatMap(p => p.keys.map(k => k + ":" + uid));
 let shown, store;
 
 const GH = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>';
 
-const bar = (user, here) => `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<a class="tdp-link" href="?p=notes"${page === "notes" ? ' aria-current="page"' : ""}>Notes</a><span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button></div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
+const bar = (user, here) => `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<nav class="tdp-links" aria-label="Site">${[["search", "Search"], ["notes", "Notes"]].map(([p, t]) => `<a class="tdp-link" href="?p=${p}"${page === p ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav><span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button></div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
 const say = t => { const m = document.querySelector("#tdp-msg"); if (m) { m.textContent = t; m.hidden = !t; } };
 
 function clearLocal(uid) { try { keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
@@ -51,7 +52,7 @@ ${cards(false)}
 
 function home(user) {
   document.title = "The Data Path";
-  site.innerHTML = bar(user) + `<main class="tdp-main"><h1>Choose a path</h1><p class="tdp-lead">Each path keeps its own progress. You can follow both.</p>${cards(true)}
+  site.innerHTML = bar(user) + `<main class="tdp-main"><h1>Choose a path</h1><p class="tdp-lead">Each path keeps its own progress. You can follow both.</p><p class="tdp-find"><a href="?p=search">Search</a> <a href="?p=search#adv=1">Advanced search</a></p>${cards(true)}
 <details class="tdp-acct"><summary>Your data</summary><p>This removes your progress and notes in every path, your Notes page, and your account on this site. It can't be undone. Your GitHub account isn't affected.</p><button type="button" id="tdp-del">Delete my data</button></details></main>`;
   wireSignOut(user);
   let sure = false;
@@ -73,10 +74,25 @@ function home(user) {
 function mount(html, root) {
   const page = new DOMParser().parseFromString(html, "text/html");
   const scripts = [];
-  for (const s of page.querySelectorAll("script")) { scripts.push(s.textContent); s.remove(); }
+  for (const s of page.querySelectorAll("script")) { if (s.type !== "application/json") scripts.push(s.textContent); s.remove(); }
   for (const n of page.head.querySelectorAll("style")) document.head.append(document.importNode(n, true));
   root.append(...[...page.body.childNodes].map(n => document.importNode(n, true)));
   for (const code of scripts) { const s = document.createElement("script"); s.textContent = code; document.body.append(s); }
+}
+
+// Takes a search result to its exact place: one session or question (open), or the line that holds a piece of text (find).
+function showResult(root) {
+  const open = params.get("open"), text = params.get("find");
+  if (!open && !text) return;
+  // Used once: moving around the path afterwards shouldn't bring the result back.
+  history.replaceState(null, "", location.pathname + "?p=" + page + location.hash);
+  if (open) return window.TDP.open?.(open);
+  setTimeout(() => {
+    const view = root.querySelector("#view") || root, hit = [...view.querySelectorAll("*")].filter(e => !e.closest("option,script,style") && e.textContent.trim().startsWith(text)).pop();
+    if (!hit) return;
+    for (let d = hit.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    hit.classList.add("tdp-found"); hit.scrollIntoView({ block: "center", behavior: "instant" });
+  }, 60);
 }
 
 async function openPath(user, path) {
@@ -95,7 +111,7 @@ async function openPath(user, path) {
   site.after(root);
   const slow = setTimeout(() => failed("Your progress is taking a long time to load. Check your connection."), 15000);
   store = makeStore(db, user.uid, path.id, {
-    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); },
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); showResult(root); },
     onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
   });
   window.claude = store.claude;
@@ -107,7 +123,14 @@ function notesPage(user) {
   document.title = "Notes · The Data Path";
   site.innerHTML = bar(user) + '<div id="tdp-notes"></div>';
   wireSignOut(user);
-  store = openNotes(db, user.uid, document.querySelector("#tdp-notes"));
+  store = openNotes(db, user.uid, document.querySelector("#tdp-notes"), params.get("note"));
+}
+
+function searchPage(user) {
+  document.title = "Search · The Data Path";
+  site.innerHTML = bar(user) + '<div id="tdp-search"></div>';
+  wireSignOut(user);
+  openSearch(db, user.uid, document.querySelector("#tdp-search"));
 }
 
 addEventListener("beforeunload", e => { if (store && store.unsaved()) e.preventDefault(); });
@@ -117,8 +140,9 @@ else onAuthStateChanged(auth, user => {
   const uid = user ? user.uid : null;
   if (shown !== undefined) { if (shown !== uid) { store = null; location.reload(); } return; }
   shown = uid;
-  if (!user) landing(wanted ? page === "notes" ? "Sign in to open your notes." : "Sign in to open the " + wanted.name + "." : "");
+  if (!user) landing(wanted ? "Sign in to open " + (PATHS.includes(wanted) ? "the " : "") + wanted.name + "." : "");
   else if (page === "notes") notesPage(user);
+  else if (page === "search") searchPage(user);
   else if (wanted) openPath(user, wanted);
   else home(user);
 });

@@ -7,11 +7,11 @@ const MAX_KEYWORDS = 20;
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 const when = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export function openNotes(db, uid, root) {
+export function openNotes(db, uid, root, wanted) {
   const notesCol = collection(db, "users", uid, "notes"), wordsCol = collection(db, "users", uid, "keywords");
   let notes = [], words = [], loaded = { notes: false, words: false };
   let picked = new Set(), filter = new Set(), search = "", editing = null, saving = false;
-  let editWord = null, sure = null;
+  let editWord = null, sure = null, went = false;
 
   root.innerHTML = `<main class="tdp-main tdp-notes"><h1>Notes</h1>
 <p class="tdp-lead">Your own notes, filed under keywords. Other readers can't see them.</p>
@@ -55,7 +55,7 @@ export function openNotes(db, uid, root) {
     const q = search.trim().toLowerCase();
     const shown = notes.filter(n => [...filter].every(id => n.keywords.includes(id))
       && (!q || (n.title + "\n" + n.text + "\n" + n.keywords.map(id => word(id)?.name || "").join("\n")).toLowerCase().includes(q)));
-    $("n-list").innerHTML = shown.length ? shown.map(n => `<article class="n-note"><h3>${esc(n.title || "Untitled note")}</h3><div class="n-chips">${n.keywords.map(word).filter(Boolean).sort(byName).map(label).join("")}</div>${n.text ? `<p class="n-text">${esc(n.text)}</p>` : ""}<div class="n-row"><span class="n-mut">${esc(when(n.updated))}</span><button type="button" data-act="n-edit" data-id="${esc(n.id)}">Edit</button><button type="button" data-act="n-del" data-id="${esc(n.id)}">${sure === "n:" + n.id ? "Click again to delete" : "Delete"}</button></div></article>`).join("")
+    $("n-list").innerHTML = shown.length ? shown.map(n => `<article class="n-note${n.id === wanted ? " tdp-found" : ""}" data-note="${esc(n.id)}"><h3>${esc(n.title || "Untitled note")}</h3><div class="n-chips">${n.keywords.map(word).filter(Boolean).sort(byName).map(label).join("")}</div>${n.text ? `<p class="n-text">${esc(n.text)}</p>` : ""}<div class="n-row"><span class="n-mut">${esc(when(n.updated))}</span><button type="button" data-act="n-edit" data-id="${esc(n.id)}">Edit</button><button type="button" data-act="n-del" data-id="${esc(n.id)}">${sure === "n:" + n.id ? "Click again to delete" : "Delete"}</button></div></article>`).join("")
       : `<p class="n-mut">${notes.length ? "No notes match. Clear the search or a keyword." : "No notes yet."}</p>`;
   }
   // Redrawing replaces the buttons, so put the keyboard focus back on the same one.
@@ -70,6 +70,8 @@ export function openNotes(db, uid, root) {
     if (!s.metadata.fromCache) loaded[key] = true;
     if (loaded.notes && loaded.words) { $("n-load").hidden = true; $("n-body").hidden = false; }
     draw();
+    // Coming from a search result: go to that note once.
+    if (wanted && !went && !$("n-body").hidden) { went = true; root.querySelector(`[data-note="${CSS.escape(wanted)}"]`)?.scrollIntoView({ block: "center" }); }
   }, () => { $("n-load").hidden = false; $("n-load").textContent = "Couldn't load your notes. Check your connection and reload the page."; });
   listen(notesCol, "notes", v => { notes = v.sort((a, b) => b.updated - a.updated); });
   listen(wordsCol, "words", v => { words = v.sort(byName); });

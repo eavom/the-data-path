@@ -143,3 +143,38 @@ test("notes are filed under coloured keywords", async () => {
   await p.reload(); await p.waitForSelector(".n-note"); assert.equal(await p.locator(".n-note").count(), 1);
   assert.deepEqual(p.errs, []); await p.context().close();
 });
+
+test("search finds paths and notes, and opens the exact place", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "fay");
+  const uid = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
+  await env.withSecurityRulesDisabled(async c => {
+    const put = (path, d) => setDoc(doc(c.firestore(), "users/" + uid + "/" + path), d);
+    await put("keywords/k1", { name: "Tuning", color: 1 });
+    await put("notes/n1", { title: "Broadcast rule", text: "Small table goes to every executor", keywords: ["k1"], created: 1, updated: 1 });
+    await put("roadmap/n_w1d1", { t: "remember zanzibar", l: "", u: "" });
+  });
+  await p.click('.tdp-find a:has-text("Advanced search")'); await p.waitForSelector("#s-more:not([hidden])");
+  await p.goto(base); await p.click('.tdp-bar a:has-text("Search")'); await p.waitForFunction(() => /Type a word/.test(document.querySelector("#s-msg")?.textContent));
+  assert.ok(await p.locator("#s-more").isHidden());
+  const search = async q => { await p.fill("#s-q", q); await p.click('#s-form button:text-is("Search")'); };
+  const titles = () => p.locator(".s-hit h2").allTextContents();
+
+  await search("broadcast"); assert.ok((await titles()).includes("Broadcast rule"));
+  assert.ok(await p.locator('.s-hit a[href^="?p=beginner"]').count() && await p.locator('.s-hit a[href^="?p=roadmap"]').count());
+  await p.click("#s-adv"); await p.click('#s-words button:has-text("Tuning")'); assert.deepEqual(await titles(), ["Broadcast rule"]);
+  if (process.env.SHOTS) { await p.click("#s-clear"); await p.waitForTimeout(100); await p.screenshot({ path: process.env.SHOTS + "/search.png" }); await p.setViewportSize({ width: 360, height: 800 }); await p.screenshot({ path: process.env.SHOTS + "/search-phone.png", fullPage: false }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); await p.setViewportSize({ width: 1200, height: 850 }); await p.click('#s-words button:has-text("Tuning")'); }
+  await p.click('.s-hit a:has-text("Broadcast rule")'); await p.waitForSelector('.n-note.tdp-found:has-text("Broadcast rule")');
+  await p.goBack(); await p.waitForSelector(".s-hit"); assert.deepEqual(await titles(), ["Broadcast rule"]);
+
+  await p.click("#s-clear"); await p.check('[name=kind][value=lesson]'); await p.check('[name=src][value=roadmap]'); await p.fill("#s-from", "3"); await p.fill("#s-to", "3"); await search("");
+  assert.ok((await p.locator(".s-hit .n-mut").allTextContents()).every(t => /Lesson · .*(Week 3|Week overview)/.test(t)));
+  await p.locator('.s-hit a[href*="open=w3"]').first().click(); await p.waitForSelector("#dlg:not([hidden]) #nt");
+  assert.ok(!(await p.evaluate(() => location.search)).includes("open"));
+
+  await p.goto(base + "?p=search"); await search("zanzibar"); await p.click(".s-hit a"); await p.waitForSelector("#dlg:not([hidden])"); assert.equal(await p.inputValue("#nt"), "remember zanzibar");
+  await p.goto(base + "?p=search"); await search("difference between WHERE and HAVING");
+  const hit = p.locator('.s-hit:has(a[href*="open=sql1"])'); assert.match(await hit.textContent(), /Open it to see the answer/); await hit.locator("a").click();
+  await p.waitForFunction(() => /WHERE and HAVING/.test(document.querySelector(".drill .q")?.textContent || ""));
+  await p.goto(base + "?p=search"); await search("qqqqzz"); await p.waitForFunction(() => /Nothing found/.test(document.querySelector("#s-msg")?.textContent));
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
