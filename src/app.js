@@ -2,7 +2,10 @@ import { onAuthStateChanged, signOut, deleteUser } from "firebase/auth";
 import { getDocsFromServer, collection, deleteDoc } from "firebase/firestore";
 import { auth, db, configured, signIn, confirmIdentity, signInError, esc } from "./firebase.js";
 import { PATHS } from "./paths.js";
-import { loadPath } from "./content.js";
+import { loadPath, readIndex } from "./content.js";
+import { moveOldNotes } from "./migrate.js";
+import { mountPlace, openNotebook } from "./notebook.js";
+import { placeHere, placeInfo } from "./places.js";
 import { makeStore } from "./store.js";
 import { openNotes } from "./notes.js";
 import { openSearch } from "./search.js";
@@ -12,7 +15,8 @@ const params = new URLSearchParams(location.search), page = params.get("p");
 const wanted = PATHS.find(p => p.id === page) || { notes: { name: "your notes" }, search: { name: "search" } }[page];
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const keysOf = uid => PATHS.flatMap(p => p.keys.map(k => k + ":" + uid));
-let shown, store;
+let shown, store, nb;
+const unsaved = () => !!(store?.unsaved() || nb?.unsaved());
 
 const GH = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>';
 
@@ -25,12 +29,12 @@ function wireSignOut(user) {
   let forced = false;
   document.querySelector("#tdp-out").addEventListener("click", async e => {
     const b = e.currentTarget; b.disabled = true;
-    for (let i = 0; i < 25 && store && store.unsaved() && !forced; i++) await wait(200);
-    if (store && store.unsaved() && !forced) {
+    for (let i = 0; i < 25 && (store?.unsaved() || nb?.saving()) && !forced; i++) await wait(200);
+    if (unsaved() && !forced) {
       forced = true; b.disabled = false;
-      return say("Your last changes haven't been saved to your account yet. Check your connection, or choose Sign out again to leave without them.");
+      return say("You have changes or an unfinished note that isn't saved yet. Save it, or choose Sign out again to leave without it.");
     }
-    store = null;
+    store = nb = null;
     clearLocal(user.uid);
     await signOut(auth);
     location.href = "./";
@@ -81,13 +85,34 @@ function mount(html, root) {
   for (const code of scripts) { const s = document.createElement("script"); s.textContent = code; document.body.append(s); }
 }
 
+// Notes beside the page: a button that stays in reach, and a panel for the place the reader is at.
+let drawer;
+function makeDrawer(path) {
+  const el = document.createElement("aside"), pill = document.createElement("button");
+  el.id = "tdp-drawer"; el.hidden = true; el.setAttribute("aria-label", "Notes for this place");
+  el.innerHTML = `<div class="d-top"><div><b>Notes</b><div class="d-where"></div></div><button type="button" class="d-close">Close</button></div><div class="d-body"></div><a class="d-all" href="?p=notes">See all notes</a>`;
+  pill.id = "tdp-pill"; pill.type = "button"; pill.hidden = true; pill.setAttribute("aria-controls", "tdp-drawer");
+  document.body.append(el, pill);
+  let at = null;
+  const count = () => { const c = nb.at(path.id, placeHere(path.id)).length; pill.textContent = c ? `Notes (${c})` : "Add a note"; };
+  const show = () => { count(); if (el.hidden) return; const place = placeHere(path.id); if (place === at) return; at = place;
+    el.querySelector(".d-where").textContent = placeInfo(path.id, place).title;
+    const box = document.createElement("div"); el.querySelector(".d-body").replaceChildren(box); mountPlace(nb, box, path.id, place); };
+  const set = on => { el.hidden = !on; pill.hidden = on; document.documentElement.classList.toggle("tdp-side", on); at = null; if (on) show(); else el.querySelector(".d-body").replaceChildren(); };
+  pill.addEventListener("click", () => { set(true); el.querySelector("textarea,[data-nb=new]")?.focus(); });
+  el.querySelector(".d-close").addEventListener("click", () => { set(false); pill.focus(); });
+  addEventListener("hashchange", show);
+  return { open: () => set(true), start: () => { pill.hidden = false; show(); }, count };
+}
+
 // Takes a search result to its exact place: one session or question (open), or the line that holds a piece of text (find).
 function showResult(root) {
-  const open = params.get("open"), text = params.get("find");
-  if (!open && !text) return;
+  const open = params.get("open"), text = params.get("find"), notes = params.get("notes");
+  if (!open && !text && !notes) return;
   // Used once: moving around the path afterwards shouldn't bring the result back.
   history.replaceState(null, "", location.pathname + "?p=" + page + location.hash);
   if (open) return window.TDP.open?.(open);
+  if (notes) return drawer.open();
   setTimeout(() => {
     const view = root.querySelector("#view") || root, hit = [...view.querySelectorAll("*")].filter(e => !e.closest("option,script,style") && e.textContent.trim().startsWith(text)).pop();
     if (!hit) return;
@@ -103,7 +128,8 @@ async function openPath(user, path) {
   const waiting = document.querySelector("#tdp-wait");
   const failed = t => { waiting.innerHTML = `${esc(t)} <button type="button">Try again</button>`; waiting.querySelector("button").addEventListener("click", () => location.reload()); };
   let html;
-  try { html = await loadPath(db, path.id); }
+  // The old notes move first: the page is built for the new ones.
+  try { [html] = await Promise.all([loadPath(db, path.id), moveOldNotes(db, user.uid)]); }
   catch { return failed("Couldn't load this path. Check your connection."); }
   if (!html) return failed("This path hasn't been published yet.");
 
@@ -112,11 +138,18 @@ async function openPath(user, path) {
   site.after(root);
   const slow = setTimeout(() => failed("Your progress is taking a long time to load. Check your connection."), 15000);
   store = makeStore(db, user.uid, path.id, {
-    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); showResult(root); },
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); drawer.start(); showResult(root); },
     onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
   });
   window.claude = store.claude;
-  window.TDP = { key: ":" + user.uid, edited: store.edited };
+  readIndex(path.id, html);
+  nb = openNotebook(db, user.uid);
+  const label = place => { const c = nb.at(path.id, place).length; return c ? `Notes (${c})` : "Add notes"; };
+  window.TDP = { key: ":" + user.uid, edited: store.edited,
+    notes: (el, place) => mountPlace(nb, el, path.id, place),
+    noteLabel: place => `<span data-nbc="${esc(place)}">${label(place)}</span>` };
+  drawer = makeDrawer(path);
+  nb.watch(() => { for (const e of document.querySelectorAll("[data-nbc]")) { const t = label(e.dataset.nbc); if (e.textContent !== t) e.textContent = t; } drawer.count(); });
   mount(html, root);
 }
 
@@ -124,22 +157,24 @@ function notesPage(user) {
   document.title = "Notes · The Data Path";
   site.innerHTML = bar(user) + '<div id="tdp-notes"></div>';
   wireSignOut(user);
-  store = openNotes(db, user.uid, document.querySelector("#tdp-notes"), params.get("note"));
+  moveOldNotes(db, user.uid).catch(() => {}); // tried again on the next visit
+  nb = openNotebook(db, user.uid);
+  openNotes(db, nb, document.querySelector("#tdp-notes"), params);
 }
 
 function searchPage(user) {
   document.title = "Search · The Data Path";
   site.innerHTML = bar(user) + '<div id="tdp-search"></div>';
   wireSignOut(user);
-  openSearch(db, user.uid, document.querySelector("#tdp-search"));
+  moveOldNotes(db, user.uid).catch(() => {}).then(() => openSearch(db, user.uid, document.querySelector("#tdp-search")));
 }
 
-addEventListener("beforeunload", e => { if (store && store.unsaved()) e.preventDefault(); });
+addEventListener("beforeunload", e => { if (unsaved()) e.preventDefault(); });
 
 if (!configured) landing("Sign-in isn't set up yet.");
 else onAuthStateChanged(auth, user => {
   const uid = user ? user.uid : null;
-  if (shown !== undefined) { if (shown !== uid) { store = null; location.reload(); } return; }
+  if (shown !== undefined) { if (shown !== uid) { store = nb = null; location.reload(); } return; }
   shown = uid;
   if (!user) landing(wanted ? "Sign in to open " + (PATHS.includes(wanted) ? "the " : "") + wanted.name + "." : "");
   else if (page === "notes") notesPage(user);

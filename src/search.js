@@ -1,8 +1,10 @@
 // Search across both paths and the reader's own notes. Everything is matched in the browser; nothing typed here is sent anywhere.
 import { collection, getDocs } from "firebase/firestore";
 import { esc } from "./firebase.js";
-import { loadPath } from "./content.js";
+import { loadIndexes } from "./content.js";
+import { tagButton, tagLabel } from "./notebook.js";
 import { PATHS } from "./paths.js";
+import { placeInfo, placeOf } from "./places.js";
 
 const KINDS = [["lesson", "Lessons"], ["practice", "Practice"], ["project", "Projects"], ["question", "Interview questions"], ["word", "Words"], ["resource", "Links and books"], ["other", "Setup, certificates and later topics"], ["note", "My notes"]];
 const ONE = { lesson: "Lesson", practice: "Practice", project: "Project", question: "Interview question", word: "Word", resource: "Link or book", other: "More", note: "My note" };
@@ -12,26 +14,22 @@ const fold = s => String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, 
 const wordStart = (text, w) => { for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) if (!i || !/[\p{L}\p{N}]/u.test(text[i - 1])) return true; return false; };
 
 async function load(db, uid) {
-  const items = [], topics = {}, notReady = [], names = {};
-  const mine = c => getDocs(collection(db, "users", uid, c)).then(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
-  const [pages, notes, keywords, roadmap, beginner] = await Promise.all([
-    Promise.all(PATHS.map(p => loadPath(db, p.id))), mine("notes"), mine("keywords"), mine("roadmap"), mine("beginner")]);
+  const items = [], topics = {}, notReady = [];
+  const mine = c => getDocs(collection(db, "users", uid, c)).then(s => s.docs.map(d => ({ ...d.data(), id: d.id })));
+  const [indexes, notes, tags, beginner] = await Promise.all([loadIndexes(db), mine("notes"), mine("keywords"), mine("beginner")]);
   PATHS.forEach((p, i) => {
-    const raw = pages[i] && new DOMParser().parseFromString(pages[i], "text/html").querySelector("#tdp-index");
-    if (!raw) return notReady.push(p.name);
-    const index = JSON.parse(raw.textContent);
-    topics[p.id] = index.topics;
-    for (const r of index.items) { if (r.i) names[r.i] = r.t; items.push({ kind: r.k, title: r.t, place: r.p, href: `?p=${p.id}${r.h}`, text: r.x || "", hidden: r.y || "", n: r.n, topic: r.g && p.id + ":" + r.g, src: p.id }); }
+    if (!indexes[i]) return notReady.push(p.name);
+    topics[p.id] = indexes[i].topics;
+    for (const r of indexes[i].items) items.push({ kind: r.k, title: r.t, place: r.p, href: `?p=${p.id}${r.h}`, text: r.x || "", hidden: r.y || "", n: r.n, topic: r.g && p.id + ":" + r.g, src: p.id });
   });
-  const word = Object.fromEntries(keywords.map(k => [k.id, k]));
-  for (const n of notes) items.push({ kind: "note", title: n.title || "Untitled note", place: "Notes page", href: `?p=notes&note=${encodeURIComponent(n.id)}`, text: n.text, hidden: "", src: "notes", words: n.keywords.map(k => word[k]).filter(Boolean) });
-  for (const d of roadmap) if (d.id.startsWith("n_") && (d.t || d.l)) { const id = d.id.slice(2); items.push({ kind: "note", title: names[id] || "Revision note", place: "Revision notes", href: `?p=roadmap&open=${encodeURIComponent(id)}#notes`, text: [d.t, d.l].filter(Boolean).join("\n"), hidden: "", src: "roadmap" }); }
-  for (const d of beginner) {
-    for (const [day, t] of Object.entries(d.note || {})) items.push({ kind: "note", title: "Note for day " + day, place: "Day " + day, href: "?p=beginner#day-" + day, text: t, hidden: "", n: +day, src: "beginner" });
-    for (const t of Object.values(d.story || {})) items.push({ kind: "note", title: "My story", place: "My story", href: "?p=beginner#story", text: t, hidden: "", src: "beginner" });
+  const tag = Object.fromEntries(tags.map(t => [t.id, t]));
+  for (const n of notes) {
+    const p = placeOf(n.id), at = p && placeInfo(p.path, p.place), first = n.text.split("\n")[0];
+    items.push({ kind: "note", title: n.title || (first.length > 70 ? first.slice(0, 70) + "…" : first), place: at ? at.title : "Notes page", href: at ? at.href : `?p=notes&note=${encodeURIComponent(n.id)}`, text: n.text, hidden: "", src: p ? p.path : "notes", n: at?.n, topic: at?.topic && p.path + ":" + at.topic, tags: n.keywords.map(k => tag[k]).filter(Boolean) });
   }
-  for (const r of items) { r.fTitle = fold(r.title); r.fText = fold([r.text, r.hidden, ...(r.words || []).map(w => w.name)].join("\n")); }
-  return { items, topics, notReady, keywords: keywords.sort((a, b) => a.name.localeCompare(b.name)) };
+  for (const d of beginner) for (const t of Object.values(d.story || {})) items.push({ kind: "note", title: "My story", place: "My story", href: "?p=beginner#story", text: t, hidden: "", src: "beginner" });
+  for (const r of items) { r.fTitle = fold(r.title); r.fText = fold([r.text, r.hidden, ...(r.tags || []).map(t => t.name)].join("\n")); }
+  return { items, topics, notReady, tags: tags.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 export function find(items, f) {
@@ -42,7 +40,7 @@ export function find(items, f) {
     if (f.kind.length && !f.kind.includes(r.kind)) continue;
     if (f.topic && r.topic !== f.topic) continue;
     if ((f.from || f.to) && !(r.n >= (f.from || 1) && r.n <= (f.to || Infinity))) continue;
-    if (f.words.length && !f.words.every(id => (r.words || []).some(w => w.id === id))) continue;
+    if (f.tags.length && !f.tags.every(id => (r.tags || []).some(t => t.id === id))) continue;
     let score = 0, hits = 0;
     for (const t of terms) {
       const a = r.fTitle.includes(t), b = !f.title && r.fText.includes(t);
@@ -70,9 +68,9 @@ function snippet(r, terms) {
 
 export function openSearch(db, uid, root) {
   const saved = new URLSearchParams(location.hash.slice(1)), many = k => saved.get(k)?.split(",").filter(Boolean) || [];
-  let data = null, shown = PAGE, words = new Set(many("words"));
+  let data = null, shown = PAGE, tags = new Set(many("tags"));
   const box = (name, v, label) => `<label class="s-box"><input type="checkbox" name="${name}" value="${v}"${many(name).includes(v) ? " checked" : ""}>${esc(label)}</label>`;
-  root.innerHTML = `<main class="tdp-main tdp-notes tdp-search"><h1>Search</h1>
+  root.innerHTML = `<main class="tdp-main tdp-nb tdp-search"><h1>Search</h1>
 <form id="s-form" role="search"><label for="s-q">Search both paths and your notes</label>
 <div class="s-row"><input id="s-q" type="search" autocomplete="off" value="${esc(saved.get("q") || "")}"><button type="submit" class="n-main">Search</button><button type="button" id="s-adv" aria-controls="s-more">Advanced search</button></div>
 <div id="s-more" hidden>
@@ -81,16 +79,16 @@ export function openSearch(db, uid, root) {
 <fieldset><legend>Type</legend>${KINDS.map(([v, t]) => box("kind", v, t)).join("")}</fieldset>
 <div class="s-row s-two"><div><label for="s-topic">Topic</label><select id="s-topic"><option value="">All topics</option></select></div>
 <fieldset><legend>Day or week</legend><div class="s-row"><label for="s-from">From</label><input id="s-from" type="number" min="1" max="48" inputmode="numeric" value="${esc(saved.get("from") || "")}"><label for="s-to">to</label><input id="s-to" type="number" min="1" max="48" inputmode="numeric" value="${esc(saved.get("to") || "")}"></div></fieldset></div>
-<div id="s-wordbox" hidden><div class="n-label" id="s-wl">Note keywords</div><div id="s-words" class="n-chips" role="group" aria-labelledby="s-wl"></div></div>
+<div id="s-wordbox" hidden><div class="n-label" id="s-wl">Note tags</div><div id="s-words" class="n-chips" role="group" aria-labelledby="s-wl"></div></div>
 <button type="button" id="s-clear">Clear filters</button></div></form>
 <p id="s-msg" class="n-mut" role="status">Loading…</p><div id="s-list"></div></main>`;
   const $ = id => root.querySelector("#" + id), form = $("s-form");
   const checked = n => [...form.querySelectorAll(`[name=${n}]:checked`)].map(e => e.value);
-  const filters = () => ({ q: $("s-q").value, match: checked("match")[0] || "all", title: checked("title").length > 0, src: checked("src"), kind: checked("kind"), topic: $("s-topic").value, from: +$("s-from").value || 0, to: +$("s-to").value || 0, words: [...words] });
-  const narrowed = f => f.match !== "all" || f.title || f.src.length || f.kind.length || f.topic || f.from || f.to || f.words.length;
+  const filters = () => ({ q: $("s-q").value, match: checked("match")[0] || "all", title: checked("title").length > 0, src: checked("src"), kind: checked("kind"), topic: $("s-topic").value, from: +$("s-from").value || 0, to: +$("s-to").value || 0, tags: [...tags] });
+  const narrowed = f => f.match !== "all" || f.title || f.src.length || f.kind.length || f.topic || f.from || f.to || f.tags.length;
   const more = on => { $("s-more").hidden = !on; $("s-adv").setAttribute("aria-expanded", on); };
 
-  function drawWords() { $("s-wordbox").hidden = !data.keywords.length; $("s-words").innerHTML = data.keywords.map(k => `<button type="button" class="n-chip" data-c="${k.color}" data-word="${esc(k.id)}" aria-pressed="${words.has(k.id)}">${words.has(k.id) ? "✓ " : ""}${esc(k.name)}</button>`).join(""); }
+  function drawWords() { $("s-wordbox").hidden = !data.tags.length; $("s-words").innerHTML = data.tags.map(t => tagButton(t, tags.has(t.id), "tag")).join(""); }
   // Kept after the # so going back to the search restores it, and so it never leaves the browser.
   function remember(f) {
     const p = new URLSearchParams();
@@ -106,7 +104,7 @@ export function openSearch(db, uid, root) {
     const { terms, found } = find(data.items, f);
     $("s-msg").textContent = (found.length ? `${found.length} ${found.length === 1 ? "result" : "results"}.` : narrowed(f) ? "Nothing found. Try fewer words or clear a filter." : "Nothing found. Try fewer or different words.") + gap;
     const path = Object.fromEntries(SOURCES);
-    $("s-list").innerHTML = found.slice(0, shown).map(r => `<article class="s-hit"><h2><a href="${esc(r.href)}">${mark(r.title, terms)}</a></h2><div class="n-mut">${ONE[r.kind]} · ${esc(r.src === "notes" ? r.place : path[r.src] + " · " + r.place)}</div>${r.words?.length ? `<div class="n-chips">${r.words.map(w => `<span class="n-chip" data-c="${w.color}">${esc(w.name)}</span>`).join("")}</div>` : ""}${snippet(r, terms)}</article>`).join("")
+    $("s-list").innerHTML = found.slice(0, shown).map(r => `<article class="s-hit"><h2><a href="${esc(r.href)}">${mark(r.title, terms)}</a></h2><div class="n-mut">${ONE[r.kind]} · ${esc(r.src === "notes" ? r.place : path[r.src] + " · " + r.place)}</div>${r.tags?.length ? `<div class="n-chips">${r.tags.map(tagLabel).join("")}</div>` : ""}${snippet(r, terms)}</article>`).join("")
       + (found.length > shown ? `<button type="button" id="s-next">Show more results</button>` : "");
   }
 
@@ -116,17 +114,17 @@ export function openSearch(db, uid, root) {
   $("s-adv").addEventListener("click", () => more($("s-more").hidden));
   $("s-clear").addEventListener("click", () => {
     form.querySelectorAll("[type=checkbox]").forEach(e => { e.checked = false; }); form.querySelector("[name=match][value=all]").checked = true;
-    $("s-topic").value = $("s-from").value = $("s-to").value = ""; words.clear(); drawWords(); again();
+    $("s-topic").value = $("s-from").value = $("s-to").value = ""; tags.clear(); drawWords(); again();
   });
   root.addEventListener("click", e => {
-    const w = e.target.closest("[data-word]");
-    if (w) { const id = w.dataset.word; words.has(id) ? words.delete(id) : words.add(id); drawWords(); root.querySelector(`[data-word="${CSS.escape(id)}"]`)?.focus(); again(); }
+    const w = e.target.closest("[data-nb=tag]");
+    if (w) { const id = w.dataset.id; tags.has(id) ? tags.delete(id) : tags.add(id); drawWords(); root.querySelector(`#s-words [data-id="${CSS.escape(id)}"]`)?.focus(); again(); }
     if (e.target.id === "s-next") { const at = shown; shown += PAGE; draw(); root.querySelectorAll(".s-hit a")[at]?.focus(); }
   });
 
   $("s-q").focus();
   load(db, uid).then(d => {
-    data = d; words = new Set([...words].filter(id => d.keywords.some(k => k.id === id)));
+    data = d; tags = new Set([...tags].filter(id => d.tags.some(t => t.id === id)));
     $("s-topic").insertAdjacentHTML("beforeend", PATHS.filter(p => d.topics[p.id]).map(p => `<optgroup label="${esc(p.name)}">${d.topics[p.id].map(([id, n]) => `<option value="${esc(p.id + ":" + id)}">${esc(n)}</option>`).join("")}</optgroup>`).join(""));
     $("s-topic").value = saved.get("topic") || ""; if ($("s-topic").selectedIndex < 0) $("s-topic").value = "";
     drawWords(); more(narrowed(filters()) || saved.get("adv") === "1"); draw();

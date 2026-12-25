@@ -49,7 +49,7 @@ test("the owner sets the key once and still can't see a reader's progress", asyn
   await assertFails(deleteDoc(doc(db, "content/key")));
   await assertFails(getDoc(doc(db, "users/ann/roadmap/progress")));
 });
-test("a note needs a keyword, and notes are private", async () => {
+test("a note needs a tag, and notes are private", async () => {
   const ann = as("ann", github("1")), bob = as("bob", github("2"));
   const note = { title: "t", text: "x", keywords: ["k1"], created: 1, updated: 1 };
   await assertSucceeds(setDoc(doc(ann, "users/ann/keywords/k1"), { name: "SQL", color: 5 }));

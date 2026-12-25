@@ -118,39 +118,88 @@ test("only the owner can set up publishing, and files locked with that key open"
   assert.deepEqual(q.errs, []); await q.context().close();
 });
 
-test("notes are filed under coloured keywords", async () => {
+const uidOf = p => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
+const stored = async (uid, col) => { let out; await env.withSecurityRulesDisabled(async c => { const { getDocs, collection } = await import("firebase/firestore"); out = (await getDocs(collection(c.firestore(), "users", uid, col))).docs.map(d => ({ ...d.data(), id: d.id })); }); return out; };
+const shot = async (p, name, opts) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...opts }); };
+const fits = async p => { await p.setViewportSize({ width: 360, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); };
+
+test("the Notes page files notes under coloured tags", async () => {
   const p = await open(); await p.goto(base + "?p=notes"); await signIn(p, "eve");
   await p.waitForSelector("#n-body:not([hidden])");
-  const addWord = async (name, color) => { await p.fill("#k-name", name); await p.check(`[name=k-color][value="${color}"]`); await p.click("#k-add"); await p.waitForSelector(`#k-list .n-chip:text-is("${name}")`); };
-  await addWord("SQL", 5); await addWord("Spark", 1);
-  await p.fill("#k-name", "sql"); await p.click("#k-add"); assert.match(await p.textContent("#k-msg"), /already have/);
-  await p.fill("#k-name", "");
+  const addTag = async (name, color) => { await p.fill("#t-name", name); await p.check(`[name=t-color][value="${color}"]`); await p.click("#t-add"); await p.waitForSelector(`#t-list .n-chip:has(svg):text-is("${name}")`); };
+  await addTag("SQL", 5); await addTag("Spark", 1);
+  await p.fill("#t-name", "sql"); await p.click("#t-add"); assert.match(await p.textContent("#t-msg"), /already have the tag "SQL"/);
+  await p.fill("#t-name", "");
+  const f = s => p.locator("#n-new " + s), pick = n => f(`[data-nb=pick]:has-text("${n}")`).click();
 
-  await p.fill("#n-title", "Window functions"); await p.fill("#n-text", "<b>ROW_NUMBER</b> has no ties");
-  await p.click("#n-save"); assert.match(await p.textContent("#n-msg"), /at least one keyword/);
-  assert.equal(await p.locator(".n-note").count(), 0);
-  await p.click('#n-pick button:has-text("SQL")'); await p.click('#n-pick button:has-text("Spark")'); await p.click("#n-save");
-  await p.waitForFunction(() => document.querySelector("#n-msg").textContent === "Saved.");
-  await p.fill("#n-title", "Shuffle"); await p.click('#n-pick button:has-text("Spark")'); await p.click("#n-save");
-  await p.waitForFunction(() => document.querySelectorAll(".n-note").length === 2 && document.querySelector("#n-msg").textContent === "Saved.");
-  if (process.env.SHOTS) { await p.screenshot({ path: process.env.SHOTS + "/notes.png", fullPage: true }); await p.setViewportSize({ width: 360, height: 800 }); await p.screenshot({ path: process.env.SHOTS + "/notes-phone.png", fullPage: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+  await f("[data-f=text]").fill("<b>ROW_NUMBER</b> has no ties, see https://www.notion.so/x."); await f("[data-f=title]").fill("Window functions");
+  await f("[type=submit]").click(); assert.match(await f(".n-msg").textContent(), /at least one tag/); assert.equal(await p.locator("#n-list .n-note").count(), 0);
+  await pick("SQL"); await pick("Spark"); await f("[type=submit]").click(); await p.waitForSelector(".n-note");
+  await f("[data-f=text]").fill("Shuffle moves rows"); await pick("Spark"); await f("[type=submit]").click();
+  await p.waitForFunction(() => document.querySelectorAll("#n-list .n-note").length === 2);
+  await shot(p, "notes", { fullPage: true }); await fits(p); await p.setViewportSize({ width: 1200, height: 850 });
 
   await p.reload(); await p.waitForSelector(".n-note");
   await p.click('#n-filter button:has-text("SQL")');
   assert.deepEqual(await p.locator(".n-note h3").allTextContents(), ["Window functions"]);
-  assert.equal(await p.textContent(".n-note .n-text"), "<b>ROW_NUMBER</b> has no ties");
+  assert.match(await p.textContent(".n-note .n-text"), /^<b>ROW_NUMBER<\/b> has no ties/); assert.equal(await p.getAttribute(".n-note .n-text a", "href"), "https://www.notion.so/x");
   await p.click('#n-filter button:has-text("SQL")');
 
-  await p.click('[aria-label="Delete Spark"]'); assert.match(await p.textContent("#k-msg"), /only keyword on one note/);
-  await p.locator(".n-note", { hasText: "Shuffle" }).locator("[data-act=n-edit]").click();
-  await p.click('#n-pick button:has-text("SQL")'); await p.click("#n-save");
-  await p.waitForFunction(() => document.querySelector("#n-msg").textContent === "Saved.");
+  await p.click('[aria-label="Delete Spark"]'); assert.match(await p.textContent("#t-msg"), /only tag on one note/);
+  const row = p.locator(".n-note", { hasText: "Shuffle moves" }); await row.locator("[data-nb=edit]").click();
+  await p.click('.n-note form [data-nb=pick]:has-text("SQL")'); await p.click(".n-note form [type=submit]"); await p.waitForFunction(() => !document.querySelector(".n-note form"));
   await p.click('[aria-label="Delete Spark"]'); await p.click('[aria-label="Delete Spark"]');
-  await p.waitForFunction(() => document.querySelectorAll("#k-list .n-word").length === 1);
+  await p.waitForFunction(() => document.querySelectorAll("#t-list .n-word").length === 1);
   assert.equal(await p.locator('.n-note .n-chip:text-is("SQL")').count(), 2);
-  await p.locator("[data-act=n-del]").first().click(); await p.locator("[data-act=n-del]").first().click();
+  await p.locator("[data-nb=del]").first().click(); await p.locator("[data-nb=del]").first().click();
   await p.waitForFunction(() => document.querySelectorAll(".n-note").length === 1);
   await p.reload(); await p.waitForSelector(".n-note"); assert.equal(await p.locator(".n-note").count(), 1);
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
+
+test("notes are taken inside steps, sessions and projects, and stay linked to them", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "hal"); const uid = await uidOf(p);
+  await p.goto(base + "?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
+  assert.equal(await p.textContent("#tdp-pill"), "Add a note"); await p.click("#tdp-pill");
+  const d = s => p.locator("#tdp-drawer " + s);
+  // A tag typed while writing is made and used on saving.
+  await d("[data-f=text]").fill("SELECT picks columns"); await d("[data-f=name]").fill("SQL"); await d("[type=submit]").click();
+  await p.waitForSelector('#tdp-drawer .n-note .n-chip:has(svg):text-is("SQL")');
+  await d("[data-nb=new]").click(); await d("[data-f=text]").fill("Second note"); await d("[data-nb=pick]").click(); await d("[data-f=name]").fill("Basics"); await d("[data-nb=addtag]").click(); await d("[type=submit]").click();
+  await p.waitForFunction(() => document.querySelectorAll("#tdp-drawer .n-note").length === 2);
+  await shot(p, "step-notes"); await fits(p); await shot(p, "step-notes-phone"); await p.setViewportSize({ width: 1200, height: 850 });
+  // Another step has its own notes, and an unfinished one is still there on coming back.
+  await p.evaluate(() => { location.hash = "step-where"; }); await p.waitForFunction(() => !document.querySelector("#tdp-drawer .n-note"));
+  await d("[data-f=text]").fill("half written"); await p.evaluate(() => { location.hash = "project-p1"; }); await p.waitForFunction(() => /project|Day/i.test(document.querySelector(".d-where").textContent) && !document.querySelector("#tdp-drawer textarea").value);
+  await d("[data-f=text]").fill("Project idea"); await d('[data-nb=pick]:has-text("SQL")').click(); await d("[type=submit]").click(); await p.waitForSelector('#tdp-drawer .n-note:has-text("Project idea")');
+  await p.evaluate(() => { location.hash = "step-where"; }); await p.waitForFunction(() => document.querySelector("#tdp-drawer textarea")?.value === "half written");
+  await d("[data-nb=cancel]").click(); await d(".d-close").click();
+
+  await p.goto(base + "?p=roadmap#week-1"); await p.waitForSelector("#tdp-path:not([hidden]) [data-open=w1d1]");
+  await p.click('button[data-open="w1d1"]'); await p.fill("#nbx [data-f=text]", "Session note"); await p.click('#nbx [data-nb=pick]:has-text("Basics")'); await p.click("#nbx [type=submit]");
+  await p.waitForSelector("#nbx .n-note"); await shot(p, "session-notes"); await p.click("#nclose"); assert.equal(await p.textContent('button[data-open="w1d1"]'), "Notes (1)");
+  await p.click("#tdp-pill"); assert.match(await d(".d-where").textContent(), /Week 1/); await d(".d-close").click();
+  await p.evaluate(() => { location.hash = "projects"; }); await p.locator('button[data-open^="p_"]').first().click(); await p.waitForSelector("#nbx textarea"); await p.click("#nclose");
+
+  assert.deepEqual((await stored(uid, "notes")).map(n => n.id.split("~").slice(0, 2).join("~")).sort(), ["beginner~project-p1", "beginner~step-select", "beginner~step-select", "roadmap~w1d1"]);
+  await p.goto(base + "?p=notes"); await p.waitForSelector('.n-from:has-text("Map the target")');
+  await p.selectOption("#n-where", "roadmap"); assert.equal(await p.locator(".n-note").count(), 1);
+  await p.click('.n-from a'); await p.waitForSelector('#dlg:not([hidden]) .n-note:has-text("Session note")');
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
+
+test("notes from the old untagged boxes move over once, with nothing lost", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "ivy"); const uid = await uidOf(p);
+  await env.withSecurityRulesDisabled(async c => {
+    await setDoc(doc(c.firestore(), "users", uid, "roadmap", "n_w1d1"), { t: "x".repeat(25000), l: "https://www.notion.so/y", u: "2026-12-20T10:00:00.000Z" });
+    await setDoc(doc(c.firestore(), "users", uid, "beginner", "path2"), { done: { job: 1 }, note: { 3: "joins were hard" } });
+  });
+  for (const at of ["?p=beginner#day-3", "?p=roadmap", "?p=beginner#day-3"]) { await p.goto(base + at); await p.waitForSelector("#tdp-path:not([hidden])"); }
+  await p.click("#tdp-pill"); await p.waitForSelector('#tdp-drawer .n-note:has-text("joins were hard") .n-chip:text-is("Earlier notes")');
+  const notes = await stored(uid, "notes"); assert.equal(notes.length, 3);
+  assert.equal(notes.filter(n => n.id.startsWith("roadmap~w1d1~")).map(n => n.text.length).reduce((a, b) => a + b), 25000 + 1 + 23);
+  assert.deepEqual((await stored(uid, "roadmap")).filter(d => d.id.startsWith("n_")), []);
+  const page = (await stored(uid, "beginner"))[0]; assert.equal(page.done.job, 1); assert.ok(!Object.keys(page.note || {}).length);
   assert.deepEqual(p.errs, []); await p.context().close();
 });
 
@@ -171,17 +220,17 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
 
   await search("broadcast"); assert.ok((await titles()).includes("Broadcast rule"));
   assert.ok(await p.locator('.s-hit a[href^="?p=beginner"]').count() && await p.locator('.s-hit a[href^="?p=roadmap"]').count());
-  await p.click("#s-adv"); await p.click('#s-words button:has-text("Tuning")'); assert.deepEqual(await titles(), ["Broadcast rule"]);
-  if (process.env.SHOTS) { await p.click("#s-clear"); await p.waitForTimeout(100); await p.screenshot({ path: process.env.SHOTS + "/search.png" }); await p.setViewportSize({ width: 360, height: 800 }); await p.screenshot({ path: process.env.SHOTS + "/search-phone.png", fullPage: false }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); await p.setViewportSize({ width: 1200, height: 850 }); await p.click('#s-words button:has-text("Tuning")'); }
+  await p.click("#s-adv"); await p.click('#s-words [data-nb=tag]:has-text("Tuning")'); assert.deepEqual(await titles(), ["Broadcast rule"]);
+  if (process.env.SHOTS) { await p.click("#s-clear"); await p.waitForTimeout(100); await p.screenshot({ path: process.env.SHOTS + "/search.png" }); await p.setViewportSize({ width: 360, height: 800 }); await p.screenshot({ path: process.env.SHOTS + "/search-phone.png", fullPage: false }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); await p.setViewportSize({ width: 1200, height: 850 }); await p.click('#s-words [data-nb=tag]:has-text("Tuning")'); }
   await p.click('.s-hit a:has-text("Broadcast rule")'); await p.waitForSelector('.n-note.tdp-found:has-text("Broadcast rule")');
   await p.goBack(); await p.waitForSelector(".s-hit"); assert.deepEqual(await titles(), ["Broadcast rule"]);
 
   await p.click("#s-clear"); await p.check('[name=kind][value=lesson]'); await p.check('[name=src][value=roadmap]'); await p.fill("#s-from", "3"); await p.fill("#s-to", "3"); await search("");
   assert.ok((await p.locator(".s-hit .n-mut").allTextContents()).every(t => /Lesson · .*(Week 3|Week overview)/.test(t)));
-  await p.locator('.s-hit a[href*="open=w3"]').first().click(); await p.waitForSelector("#dlg:not([hidden]) #nt");
+  await p.locator('.s-hit a[href*="open=w3"]').first().click(); await p.waitForSelector("#dlg:not([hidden]) #nbx textarea");
   assert.ok(!(await p.evaluate(() => location.search)).includes("open"));
 
-  await p.goto(base + "?p=search"); await search("zanzibar"); await p.click(".s-hit a"); await p.waitForSelector("#dlg:not([hidden])"); assert.equal(await p.inputValue("#nt"), "remember zanzibar");
+  await p.goto(base + "?p=search"); await search("zanzibar"); await p.click(".s-hit a"); await p.waitForSelector("#dlg:not([hidden])"); await p.waitForSelector('#nbx .n-note:has-text("remember zanzibar")');
   await p.goto(base + "?p=search"); await search("difference between WHERE and HAVING");
   const hit = p.locator('.s-hit:has(a[href*="open=sql1"])'); assert.match(await hit.textContent(), /Open it to see the answer/); await hit.locator("a").click();
   await p.waitForFunction(() => /WHERE and HAVING/.test(document.querySelector(".drill .q")?.textContent || ""));

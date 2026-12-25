@@ -2,6 +2,8 @@
 // where firestore.rules gives it only to people signed in with GitHub.
 // File layout: 384 bytes of RSA-wrapped AES key, 12 bytes of IV, then the gzipped page under AES-GCM.
 import { doc, getDocFromServer } from "firebase/firestore";
+import { PATHS } from "./paths.js";
+import { learnPlaces } from "./places.js";
 
 let opener;
 async function privateKey(db) {
@@ -19,3 +21,12 @@ export async function loadPath(db, id) {
   const zipped = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(384, 396), additionalData: new TextEncoder().encode(id) }, aes, b.slice(396));
   return new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
+
+// The search index each path file carries (built with the path), or null in a file without one.
+export function readIndex(id, html) {
+  const raw = html && new DOMParser().parseFromString(html, "text/html").querySelector("#tdp-index");
+  const index = raw ? JSON.parse(raw.textContent) : null;
+  learnPlaces(id, index);
+  return index;
+}
+export const loadIndexes = db => Promise.all(PATHS.map(async p => readIndex(p.id, await loadPath(db, p.id))));
