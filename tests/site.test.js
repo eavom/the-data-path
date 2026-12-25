@@ -1,0 +1,109 @@
+// Drives the built site in a browser against the Firebase emulators, with two small stand-in paths,
+// or with the real ones when content/ exists.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import { extname } from "node:path";
+import { chromium } from "playwright";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, setDoc, getDoc } from "firebase/firestore";
+
+const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const real = existsSync("content/roadmap.html");
+let env, server, base, browser;
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 } });
+  await env.withSecurityRulesDisabled(async c => {
+    for (const p of ["roadmap", "beginner"]) await setDoc(doc(c.firestore(), "content", p), { html: real ? readFileSync(`content/${p}.html`, "utf8") : `<h1>${p}</h1>` });
+  });
+  server = createServer((q, r) => {
+    let f = new URL(q.url, "http://x").pathname.slice(1) || "index.html";
+    if (f === "config.js") { r.setHeader("content-type", TYPES[".js"]); return r.end(`window.TDP_CONFIG={apiKey:"fake",authDomain:"localhost",projectId:"${PROJECT}",appId:"x",emulators:{auth:"http://127.0.0.1:9099",firestorePort:8080}}`); }
+    if (f.includes("..") || !existsSync(f)) { r.statusCode = 404; return r.end(); }
+    r.setHeader("content-type", TYPES[extname(f)] || "text/plain"); r.end(readFileSync(f));
+  }).listen(0);
+  base = `http://localhost:${server.address().port}/`;
+  browser = await chromium.launch();
+});
+after(async () => { await browser.close(); server.close(); await env.cleanup(); });
+
+async function open(width = 1200) {
+  const c = await browser.newContext({ viewport: { width, height: 850 } });
+  // Only the local servers are needed; fonts and the like are left out.
+  await c.route(u => !["localhost", "127.0.0.1"].includes(u.hostname), r => r.abort());
+  const p = await c.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.setDefaultTimeout(15000);
+  return p;
+}
+const person = (p, name, id = name) => p.evaluate(u => { window.TDP_TEST_USER = u; }, { sub: id, email: name + "@example.com", name });
+async function signIn(p, name, id) {
+  await p.waitForSelector("#tdp-signin"); await person(p, name, id);
+  await p.click("#tdp-signin"); await p.waitForSelector(".tdp-bar");
+}
+const ticked = () => { const k = Object.keys(localStorage).find(k => k.startsWith("tdp-roadmap")); return k ? Object.keys(JSON.parse(localStorage[k]).done).length : 0; };
+const progressDocs = async () => { let out; await env.withSecurityRulesDisabled(async c => { const { collectionGroup, getDocs } = await import("firebase/firestore"); out = (await getDocs(collectionGroup(c.firestore(), "roadmap"))).docs.map(d => [d.ref.path, d.data()]); }); return out; };
+
+test("nothing of a path is served before sign-in", async () => {
+  const p = await open(); await p.goto(base + "?p=roadmap");
+  await p.waitForSelector("#tdp-signin");
+  assert.equal(await p.locator("#tdp-path").count(), 0);
+  assert.match(await p.textContent("#tdp-msg"), /Sign in to open/);
+  await p.context().close();
+});
+
+test("two readers on one browser keep separate progress, and it follows them to a new browser", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "ann");
+  await p.click('a[href="?p=roadmap"]'); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+  await p.locator("[data-done]").first().click();
+  for (let i = 0; i < 40 && !(await progressDocs()).length; i++) await p.waitForTimeout(100);
+  await p.goto(base + "?p=beginner#help"); await p.waitForSelector("#bin");
+  await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+  const docs = await progressDocs(); assert.equal(docs.length, 1); assert.equal(Object.keys(docs[0][1].done).length, 1);
+
+  await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin");
+  assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("tdp-")).length), 0);
+  await signIn(p, "bob"); await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+  assert.equal(await p.evaluate(ticked), 0);
+  assert.deepEqual(p.errs, []);
+
+  const q = await open(360); await q.goto(base); await signIn(q, "ann"); await q.goto(base + "?p=roadmap");
+  await q.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+  assert.equal(await q.evaluate(ticked), 1);
+  assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone");
+  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-paths"); await p.screenshot({ path: process.env.SHOTS + "/home.png" }); await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
+  await p.context().close(); await q.context().close();
+});
+
+test("a beginner step is saved to the account", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "cat"); await p.goto(base + "?p=beginner#story");
+  await p.waitForSelector("[data-story]"); await p.locator("[data-story]").first().fill("my story");
+  await p.waitForFunction(() => /Saved to your account/.test(document.querySelector("#sync").textContent));
+  await p.waitForTimeout(1200); await p.evaluate(() => localStorage.removeItem(Object.keys(localStorage).find(k => k.startsWith("tdp-beginner"))));
+  await p.reload(); await p.waitForSelector("[data-story]");
+  assert.equal(await p.locator("[data-story]").first().inputValue(), "my story"); assert.deepEqual(p.errs, []);
+  await p.context().close();
+});
+
+test("a reader can't publish, and can delete everything", async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "dan");
+  const file = { name: "roadmap.html", mimeType: "text/html", buffer: Buffer.from(real ? readFileSync("content/roadmap.html") : "<h1>roadmap</h1>") };
+  await p.goto(base + "publish.html"); await p.setInputFiles("#f-roadmap", file);
+  await p.waitForFunction(() => /isn't the site owner/.test(document.querySelector("#m-roadmap").textContent));
+  await env.withSecurityRulesDisabled(async c => {
+    const uid = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
+    await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: {}, mark: "dan" });
+  });
+  await p.goto(base); await p.click(".tdp-acct summary"); await person(p, "dan");
+  await p.click("#tdp-del"); await p.click("#tdp-del"); await p.waitForSelector("#tdp-signin");
+  assert.equal((await progressDocs()).filter(d => d[1].mark === "dan").length, 0);
+  await p.context().close();
+});
+
+test("the owner can publish", async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "owner", "23267418");
+  await p.goto(base + "publish.html");
+  await p.setInputFiles("#f-roadmap", { name: "roadmap.html", mimeType: "text/html", buffer: Buffer.from(real ? readFileSync("content/roadmap.html") : "<h1>roadmap</h1>") });
+  await p.waitForFunction(() => /^Published/.test(document.querySelector("#m-roadmap").textContent));
+  await p.context().close();
+});

@@ -1,0 +1,113 @@
+import { onAuthStateChanged, signOut, deleteUser } from "firebase/auth";
+import { doc, getDocFromServer, getDocsFromServer, collection, deleteDoc } from "firebase/firestore";
+import { auth, db, configured, signIn, confirmIdentity, signInError, esc } from "./firebase.js";
+import { PATHS } from "./paths.js";
+import { makeStore } from "./store.js";
+
+const site = document.querySelector("#site");
+const wanted = PATHS.find(p => p.id === new URLSearchParams(location.search).get("p"));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const keysOf = uid => PATHS.flatMap(p => p.keys.map(k => k + ":" + uid));
+let shown, store;
+
+const GH = '<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>';
+
+const bar = (user, here) => `<div class="tdp-bar"><a class="tdp-home" href="./">The Data Path</a>${here ? `<span class="tdp-here">${esc(here)}</span>` : ""}<span class="tdp-who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" width="28" height="28" referrerpolicy="no-referrer">` : ""}<span class="tdp-name">${esc(user.displayName || user.email || "Signed in")}</span></span><button type="button" id="tdp-out">Sign out</button></div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`;
+const say = t => { const m = document.querySelector("#tdp-msg"); if (m) { m.textContent = t; m.hidden = !t; } };
+
+function clearLocal(uid) { try { keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
+
+function wireSignOut(user) {
+  let forced = false;
+  document.querySelector("#tdp-out").addEventListener("click", async e => {
+    const b = e.currentTarget; b.disabled = true;
+    for (let i = 0; i < 25 && store && store.unsaved() && !forced; i++) await wait(200);
+    if (store && store.unsaved() && !forced) {
+      forced = true; b.disabled = false;
+      return say("Your last changes haven't been saved to your account yet. Check your connection, or choose Sign out again to leave without them.");
+    }
+    store = null;
+    clearLocal(user.uid);
+    await signOut(auth);
+    location.href = "./";
+  });
+}
+
+const cards = link => `<ul class="tdp-paths">${PATHS.map(p => `<li style="--c:${p.color}"><h2>${link ? `<a href="?p=${p.id}">${esc(p.name)}</a>` : esc(p.name)}</h2><p class="tdp-len">${esc(p.len)}</p><p>${esc(p.about)}</p></li>`).join("")}</ul>`;
+
+function landing(note) {
+  document.title = "The Data Path";
+  site.innerHTML = `<main class="tdp-main"><h1>The Data Path</h1><p class="tdp-lead">Study paths for data engineers. Tick off each step, take the tests and keep notes. Your progress follows you to any browser.</p>
+<div class="tdp-in"><button type="button" id="tdp-signin" class="tdp-gh"${configured ? "" : " disabled"}>${GH}Sign in with GitHub</button><p id="tdp-msg" class="tdp-msg" role="status"${note ? "" : " hidden"}>${esc(note || "")}</p></div>
+${cards(false)}
+<p class="tdp-small">You need a GitHub account to use the site. It receives your GitHub name, picture and email address to know who you are, and gets no access to your repositories. Progress and notes are kept under your account, and other readers can't see them.</p></main>`;
+  document.querySelector("#tdp-signin").addEventListener("click", async e => {
+    const b = e.currentTarget; b.disabled = true; say("");
+    try { await signIn(); } catch (err) { say(signInError(err)); b.disabled = false; }
+  });
+}
+
+function home(user) {
+  document.title = "The Data Path";
+  site.innerHTML = bar(user) + `<main class="tdp-main"><h1>Choose a path</h1><p class="tdp-lead">Each path keeps its own progress. You can follow both.</p>${cards(true)}
+<details class="tdp-acct"><summary>Your data</summary><p>This removes your progress and notes in every path, and your account on this site. It can't be undone. Your GitHub account isn't affected.</p><button type="button" id="tdp-del">Delete my data</button></details></main>`;
+  wireSignOut(user);
+  let sure = false;
+  document.querySelector("#tdp-del").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!sure) { sure = true; b.textContent = "Click again to delete everything"; return; }
+    b.disabled = true;
+    try {
+      // Firebase only deletes an account right after a sign-in, so confirm it first: then nothing is half deleted.
+      await confirmIdentity(user);
+      for (const p of PATHS) for (const d of (await getDocsFromServer(collection(db, "users", user.uid, p.id))).docs) await deleteDoc(d.ref);
+      clearLocal(user.uid);
+      await deleteUser(user);
+    } catch (err) { b.disabled = false; sure = false; b.textContent = "Delete my data"; say(String(err && err.code).startsWith("auth/") ? signInError(err) : "Your data wasn't fully deleted. Check your connection and try again."); }
+  });
+}
+
+// Puts a path's page into this one. Its scripts are re-created because scripts set through innerHTML don't run.
+function mount(html, root) {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const scripts = [];
+  for (const s of page.querySelectorAll("script")) { scripts.push(s.textContent); s.remove(); }
+  for (const n of page.head.querySelectorAll("style")) document.head.append(document.importNode(n, true));
+  root.append(...[...page.body.childNodes].map(n => document.importNode(n, true)));
+  for (const code of scripts) { const s = document.createElement("script"); s.textContent = code; document.body.append(s); }
+}
+
+async function openPath(user, path) {
+  document.title = path.name + " · The Data Path";
+  site.innerHTML = bar(user, path.name) + '<p class="tdp-wait" id="tdp-wait" role="status">Loading your progress…</p>';
+  wireSignOut(user);
+  const waiting = document.querySelector("#tdp-wait");
+  const failed = t => { waiting.innerHTML = `${esc(t)} <button type="button">Try again</button>`; waiting.querySelector("button").addEventListener("click", () => location.reload()); };
+  let page;
+  try { page = await getDocFromServer(doc(db, "content", path.id)); }
+  catch { return failed("Couldn't load this path. Check your connection."); }
+  if (!page.exists()) return failed("This path hasn't been published yet.");
+
+  const root = document.createElement("div");
+  root.id = "tdp-path"; root.hidden = true;
+  site.after(root);
+  const slow = setTimeout(() => failed("Your progress is taking a long time to load. Check your connection."), 15000);
+  store = makeStore(db, user.uid, path.id, {
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); },
+    onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
+  });
+  window.claude = store.claude;
+  window.TDP = { key: ":" + user.uid, edited: store.edited };
+  addEventListener("beforeunload", e => { if (store && store.unsaved()) e.preventDefault(); });
+  mount(page.data().html, root);
+}
+
+if (!configured) landing("Sign-in isn't set up yet.");
+else onAuthStateChanged(auth, user => {
+  const uid = user ? user.uid : null;
+  if (shown !== undefined) { if (shown !== uid) { store = null; location.reload(); } return; }
+  shown = uid;
+  if (!user) landing(wanted ? "Sign in to open the " + wanted.name + "." : "");
+  else if (wanted) openPath(user, wanted);
+  else home(user);
+});

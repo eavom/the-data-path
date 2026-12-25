@@ -1,0 +1,5 @@
+node_modules/
+# The study paths are only for signed-in readers. They live in Firestore, never in this repository.
+content/
+*.log
+.firebase/

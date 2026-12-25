@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function viaGithub() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'github.com';
+    }
+    // The site owner, by numeric GitHub user id (this never changes, unlike a username).
+    function isOwner() {
+      return viaGithub()
+        && request.auth.token.firebase.identities['github.com'][0] == '23267418';
+    }
+
+    // The study paths themselves: any signed-in GitHub user reads, only the owner publishes.
+    match /content/{path} {
+      allow read: if viaGithub();
+      allow write: if isOwner();
+    }
+
+    // Each learner's progress and notes: that learner only, the site owner included.
+    match /users/{uid}/{path}/{doc} {
+      allow read, delete: if viaGithub() && request.auth.uid == uid;
+      allow create, update: if viaGithub() && request.auth.uid == uid
+        && path in ['roadmap', 'beginner'];
+    }
+  }
+}
