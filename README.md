@@ -43,3 +43,4 @@ Both are served from this repository and share sign-in, progress and notes. `/` 
 - **Shared data:** Live keeps reading what Dev writes, so a change in Dev must not rename, move or reshape saved data in a way Live's release can't read. `firestore.rules` is shared too.
 - **Files outside releases:** `index.html`, `dev/index.html`, `publish.html`, `boot.js` and `config.js` are used by Live directly. Changing them changes Live as soon as they're pushed.
 - **Dev is not secret:** the switch shows only for the owner, and Dev sends other people to Live, but its files are in this public repository.
+
