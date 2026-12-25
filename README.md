@@ -6,7 +6,11 @@ Study paths for data engineers, on GitHub Pages. Readers sign in with GitHub, an
 - **Sign-in and storage:** Firebase Authentication (GitHub) and Cloud Firestore, on the free Spark plan.
 - **Notes:** each reader's own notes and coloured keywords, at `?p=notes`. Every note has at least one keyword.
 - **Search:** `?p=search` looks through both paths and the reader's own notes, in the browser. Each path file carries its own search index, in a JSON block named `tdp-index`.
-- **The paths themselves** are not in this repository, because anything here can be read without signing in. The owner uploads them to Firestore from `publish.html`, and `firestore.rules` only serves them to signed-in GitHub users.
+- **The paths themselves** are in `paths/`, encrypted, because anything in this repository can be read without signing in. The key that opens them is in Firestore, and `firestore.rules` only gives it to signed-in GitHub users.
+
+## Update a path
+
+Put the readable pages in `content/` (never committed) as `beginner.html` and `roadmap.html`, run `npm run publish-paths`, then commit and push `paths/`.
 
 ## Set up
 
@@ -15,7 +19,7 @@ Study paths for data engineers, on GitHub Pages. Readers sign in with GitHub, an
 3. **GitHub sign-in.** In Firebase, open Authentication, then Sign-in method, then GitHub. Copy the callback URL it shows. In GitHub, [register an OAuth app](https://github.com/settings/applications/new) with that callback URL and the site's address as the homepage. Paste the client ID and client secret into Firebase and save. The secret belongs only there, never in this repository.
 4. **Allowed address.** In Authentication, then Settings, then Authorized domains, add `<username>.github.io`.
 5. **GitHub Pages.** In the repository, open Settings, then Pages, and deploy from the `main` branch, root folder.
-6. **Publish the paths.** Open `/publish.html` on the site, sign in as the owner, and choose `beginner.html` and `roadmap.html`.
+6. **Publishing key.** Once only, open `/publish.html` on the site, sign in as the owner and press the button.
 
 The owner is the numeric GitHub user id in `firestore.rules`.
 

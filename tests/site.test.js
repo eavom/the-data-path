@@ -6,21 +6,25 @@ import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { chromium } from "playwright";
+import { lock } from "../tools/lock.mjs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
 
 const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const real = existsSync("content/roadmap.html");
-let env, server, base, browser;
+let env, server, base, browser, locked;
+const publish = async jwk => { locked = {}; for (const p of ["roadmap", "beginner"]) locked[`paths/${p}.enc`] = await lock(p, real ? readFileSync(`content/${p}.html`) : `<h1>${p}</h1>`, JSON.parse(jwk)); };
 
 before(async () => {
   env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 } });
-  await env.withSecurityRulesDisabled(async c => {
-    for (const p of ["roadmap", "beginner"]) await setDoc(doc(c.firestore(), "content", p), { html: real ? readFileSync(`content/${p}.html`, "utf8") : `<h1>${p}</h1>` });
-  });
+  const pair = await crypto.subtle.generateKey({ name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["encrypt", "decrypt"]);
+  const out = async k => JSON.stringify(await crypto.subtle.exportKey("jwk", k));
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "content/key"), { jwk: await out(pair.privateKey) }); });
+  await publish(await out(pair.publicKey));
   server = createServer((q, r) => {
     let f = new URL(q.url, "http://x").pathname.slice(1) || "index.html";
     if (f === "config.js") { r.setHeader("content-type", TYPES[".js"]); return r.end(`window.TDP_CONFIG={apiKey:"fake",authDomain:"localhost",projectId:"${PROJECT}",appId:"x",emulators:{auth:"http://127.0.0.1:9099",firestorePort:8080}}`); }
+    if (locked[f]) return r.end(locked[f]);
     if (f.includes("..") || !existsSync(f)) { r.statusCode = 404; return r.end(); }
     r.setHeader("content-type", TYPES[extname(f)] || "text/plain"); r.end(readFileSync(f));
   }).listen(0);
@@ -85,11 +89,8 @@ test("a beginner step is saved to the account", { skip: !real }, async () => {
   await p.context().close();
 });
 
-test("a reader can't publish, and can delete everything", async () => {
+test("a reader can delete everything", async () => {
   const p = await open(); await p.goto(base); await signIn(p, "dan");
-  const file = { name: "roadmap.html", mimeType: "text/html", buffer: Buffer.from(real ? readFileSync("content/roadmap.html") : "<h1>roadmap</h1>") };
-  await p.goto(base + "publish.html"); await p.setInputFiles("#f-roadmap", file);
-  await p.waitForFunction(() => /isn't the site owner/.test(document.querySelector("#m-roadmap").textContent));
   await env.withSecurityRulesDisabled(async c => {
     const uid = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
     await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: {}, mark: "dan" });
@@ -100,12 +101,21 @@ test("a reader can't publish, and can delete everything", async () => {
   await p.context().close();
 });
 
-test("the owner can publish", async () => {
-  const p = await open(); await p.goto(base); await signIn(p, "owner", "23267418");
-  await p.goto(base + "publish.html");
-  await p.setInputFiles("#f-roadmap", { name: "roadmap.html", mimeType: "text/html", buffer: Buffer.from(real ? readFileSync("content/roadmap.html") : "<h1>roadmap</h1>") });
-  await p.waitForFunction(() => /^Published/.test(document.querySelector("#m-roadmap").textContent));
+test("only the owner can set up publishing, and files locked with that key open", async () => {
+  await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "content/key")); });
+  const p = await open(); await p.goto(base); await signIn(p, "gil"); await p.goto(base + "publish.html");
+  await p.click("#go"); await p.waitForFunction(() => /Firebase refused/.test(document.querySelector("#m").textContent));
+  await p.goto(base + "?p=roadmap"); await p.waitForFunction(() => /hasn't been published/.test(document.querySelector("#tdp-wait")?.textContent));
   await p.context().close();
+
+  const q = await open(); await q.goto(base); await signIn(q, "owner", "23267418"); await q.goto(base + "publish.html");
+  const key = async () => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), "public/key"))).data().jwk; }); return d; };
+  const go = async () => { await q.click("#go"); await q.waitForFunction(() => /is set up/.test(document.querySelector("#m").textContent)); };
+  await go(); const first = await key();
+  assert.equal(JSON.parse(first).d, undefined, "the public half holds no private part");
+  await q.reload(); await go(); assert.equal(await key(), first);
+  await publish(first); await q.goto(base + "?p=roadmap"); await q.waitForSelector("#tdp-path:not([hidden]) h1");
+  assert.deepEqual(q.errs, []); await q.context().close();
 });
 
 test("notes are filed under coloured keywords", async () => {

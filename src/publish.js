@@ -1,27 +1,35 @@
-// Owner-only page: uploads a path's HTML to Firestore. firestore.rules refuses everyone else.
+// Owner-only page, used once: makes the key pair that locks the path files kept in the repository.
+// The private half goes straight to Firestore, where only signed-in readers can get it; the public half can only lock.
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDocFromServer, writeBatch } from "firebase/firestore";
 import { auth, db, configured, signIn, signInError, esc } from "./firebase.js";
-import { PATHS } from "./paths.js";
 
 const site = document.querySelector("#site");
-const say = (id, t) => { document.querySelector("#" + id).textContent = t; };
+const page = html => { site.innerHTML = `<main class="tdp-main"><h1>Publishing setup</h1>${html}<p id="m" class="tdp-msg" role="status"></p></main>`; };
+const say = t => { document.querySelector("#m").textContent = t; };
+const DONE = "Publishing is set up. New versions of the paths go live when they're pushed to GitHub.";
 
-if (!configured) site.innerHTML = '<main class="tdp-main"><h1>Publish paths</h1><p>Fill in config.js first.</p></main>';
+async function setUp() {
+  if ((await getDocFromServer(doc(db, "content", "key"))).exists()) return;
+  const pair = await crypto.subtle.generateKey({ name: "RSA-OAEP", modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["encrypt", "decrypt"]);
+  const jwk = async k => ({ jwk: JSON.stringify(await crypto.subtle.exportKey("jwk", k)) });
+  const both = writeBatch(db);
+  both.set(doc(db, "content", "key"), await jwk(pair.privateKey));
+  both.set(doc(db, "public", "key"), await jwk(pair.publicKey));
+  await both.commit();
+}
+
+if (!configured) page("<p>Fill in config.js first.</p>");
 else onAuthStateChanged(auth, user => {
   if (!user) {
-    site.innerHTML = '<main class="tdp-main"><h1>Publish paths</h1><p>Only the site owner can publish.</p><button type="button" id="in" class="tdp-gh">Sign in with GitHub</button><p id="m" class="tdp-msg" role="status"></p></main>';
-    document.querySelector("#in").addEventListener("click", () => signIn().catch(e => say("m", signInError(e))));
+    page('<p>Only the site owner needs this page.</p><button type="button" id="in" class="tdp-gh">Sign in with GitHub</button>');
+    document.querySelector("#in").addEventListener("click", () => signIn().catch(e => say(signInError(e))));
     return;
   }
-  site.innerHTML = `<main class="tdp-main"><h1>Publish paths</h1><p>Signed in as ${esc(user.displayName || user.email)}. Choose each path's file. It replaces what readers see and leaves their progress alone.</p>${PATHS.map(p => `<p><label for="f-${p.id}"><b>${esc(p.name)}</b> (${p.id}.html)</label><br><input type="file" accept=".html" id="f-${p.id}"> <span id="m-${p.id}" role="status"></span></p>`).join("")}<p><a href="./">Go to the site</a></p></main>`;
-  for (const p of PATHS) document.querySelector("#f-" + p.id).addEventListener("change", async e => {
-    const f = e.target.files[0]; if (!f) return;
-    const m = "m-" + p.id;
-    if (f.name !== p.id + ".html") return say(m, `Choose the file named ${p.id}.html.`);
-    if (f.size > 1000000) return say(m, "This file is over the 1 MB limit for one path.");
-    say(m, "Publishing…");
-    try { await setDoc(doc(db, "content", p.id), { html: await f.text(), updatedAt: serverTimestamp() }); say(m, "Published."); }
-    catch (err) { say(m, err.code === "permission-denied" ? "This GitHub account isn't the site owner, or the rules aren't published yet." : "Didn't publish: " + err.code); }
+  page(`<p>Signed in as ${esc(user.displayName || user.email)}. Press the button once. After that, path updates only need a push to GitHub.</p><button type="button" id="go" class="tdp-gh">Set up publishing</button><p><a href="./">Go to the site</a></p>`);
+  document.querySelector("#go").addEventListener("click", async e => {
+    const b = e.currentTarget; b.disabled = true; say("Setting up…");
+    try { await setUp(); say(DONE); }
+    catch (err) { b.disabled = false; say(err.code === "permission-denied" ? "Firebase refused this. Publish the newest rules in Firestore first, and sign in with the owner's GitHub account." : "Didn't work" + (err.code ? " (" + err.code + ")" : "") + ". Check your connection and try again."); }
   });
 });

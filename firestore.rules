@@ -25,10 +25,16 @@ service cloud.firestore {
         && d.color is int && d.color >= 0 && d.color <= 7;
     }
 
-    // The study paths themselves: any signed-in GitHub user reads, only the owner publishes.
-    match /content/{path} {
+    // The key that opens the encrypted paths in the repository: for signed-in GitHub users only.
+    // The owner creates it once. It can't be replaced from the site, because published files depend on it.
+    match /content/{doc} {
       allow read: if viaGithub();
-      allow write: if isOwner();
+      allow create: if isOwner();
+    }
+    // The other half of that key can only lock files, so anyone may read it.
+    match /public/{doc} {
+      allow read: if true;
+      allow create: if isOwner();
     }
 
     // Each learner's progress and notes: that learner only, the site owner included.

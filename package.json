@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "esbuild src/app.js src/publish.js --bundle --minify --format=iife --target=es2022 --outdir=assets",
+    "publish-paths": "node tools/publish.mjs",
     "test": "firebase emulators:exec --project demo-tdp \"node --test tests/rules.test.js tests/site.test.js\""
   },
   "devDependencies": {

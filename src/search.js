@@ -1,6 +1,7 @@
 // Search across both paths and the reader's own notes. Everything is matched in the browser; nothing typed here is sent anywhere.
-import { collection, doc, getDocFromServer, getDocs } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { esc } from "./firebase.js";
+import { loadPath } from "./content.js";
 import { PATHS } from "./paths.js";
 
 const KINDS = [["lesson", "Lessons"], ["practice", "Practice"], ["project", "Projects"], ["question", "Interview questions"], ["word", "Words"], ["resource", "Links and books"], ["other", "Setup, certificates and later topics"], ["note", "My notes"]];
@@ -14,9 +15,9 @@ async function load(db, uid) {
   const items = [], topics = {}, notReady = [], names = {};
   const mine = c => getDocs(collection(db, "users", uid, c)).then(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
   const [pages, notes, keywords, roadmap, beginner] = await Promise.all([
-    Promise.all(PATHS.map(p => getDocFromServer(doc(db, "content", p.id)))), mine("notes"), mine("keywords"), mine("roadmap"), mine("beginner")]);
+    Promise.all(PATHS.map(p => loadPath(db, p.id))), mine("notes"), mine("keywords"), mine("roadmap"), mine("beginner")]);
   PATHS.forEach((p, i) => {
-    const raw = pages[i].exists() && new DOMParser().parseFromString(pages[i].data().html, "text/html").querySelector("#tdp-index");
+    const raw = pages[i] && new DOMParser().parseFromString(pages[i], "text/html").querySelector("#tdp-index");
     if (!raw) return notReady.push(p.name);
     const index = JSON.parse(raw.textContent);
     topics[p.id] = index.topics;

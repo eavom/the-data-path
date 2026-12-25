@@ -1,7 +1,8 @@
 import { onAuthStateChanged, signOut, deleteUser } from "firebase/auth";
-import { doc, getDocFromServer, getDocsFromServer, collection, deleteDoc } from "firebase/firestore";
+import { getDocsFromServer, collection, deleteDoc } from "firebase/firestore";
 import { auth, db, configured, signIn, confirmIdentity, signInError, esc } from "./firebase.js";
 import { PATHS } from "./paths.js";
+import { loadPath } from "./content.js";
 import { makeStore } from "./store.js";
 import { openNotes } from "./notes.js";
 import { openSearch } from "./search.js";
@@ -101,10 +102,10 @@ async function openPath(user, path) {
   wireSignOut(user);
   const waiting = document.querySelector("#tdp-wait");
   const failed = t => { waiting.innerHTML = `${esc(t)} <button type="button">Try again</button>`; waiting.querySelector("button").addEventListener("click", () => location.reload()); };
-  let page;
-  try { page = await getDocFromServer(doc(db, "content", path.id)); }
+  let html;
+  try { html = await loadPath(db, path.id); }
   catch { return failed("Couldn't load this path. Check your connection."); }
-  if (!page.exists()) return failed("This path hasn't been published yet.");
+  if (!html) return failed("This path hasn't been published yet.");
 
   const root = document.createElement("div");
   root.id = "tdp-path"; root.hidden = true;
@@ -116,7 +117,7 @@ async function openPath(user, path) {
   });
   window.claude = store.claude;
   window.TDP = { key: ":" + user.uid, edited: store.edited };
-  mount(page.data().html, root);
+  mount(html, root);
 }
 
 function notesPage(user) {
