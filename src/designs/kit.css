@@ -1,0 +1,19 @@
+/* What designs share: their fonts and colours reach the paths, and the parts of a path's page that a design draws itself are hidden. */
+html:root{--bg:var(--t-bg);--ink:var(--t-ink);--mut:var(--t-mut);--line:var(--t-line);--card:var(--t-bg)}
+#site{display:contents}
+html body{font-family:var(--t-txt)}
+html #tdp-path :is(button,input,textarea,select){font-family:var(--t-txt)}
+html #site :is(h1,h2),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-nb.tdp-nb :is(h2,h3),.d-top b{font-family:var(--t-head)}
+html #tdp-path #ring text{font-family:var(--t-head)!important}
+.x-hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.x-nav{display:flex;gap:2px}.x-nav a{padding:9px 12px;color:inherit;font-weight:600;text-decoration:none;white-space:nowrap}
+.x-me{position:relative;margin:0}
+html .x-me summary{display:grid;place-items:center;width:44px;height:44px;list-style:none;cursor:pointer;color:inherit}.x-me summary::-webkit-details-marker{display:none}
+.x-me img,.x-me summary b{width:32px;height:32px;border-radius:50%}.x-me summary b{display:grid;place-items:center;background:color-mix(in srgb,currentColor 16%,transparent)}
+.x-me>div{position:absolute;z-index:12;right:0;top:calc(100% + 6px);width:210px;box-sizing:border-box;display:grid;gap:10px;padding:16px;border-radius:12px;background:var(--t-bg);color:var(--t-ink);border:1px solid var(--t-line);box-shadow:0 10px 30px #0003;overflow-wrap:anywhere}
+#site .x-me #tdp-env{padding-left:0}
+.x-pick{display:flex;flex-wrap:wrap;gap:4px 26px}
+#tdp-path .mast,#tdp-path .yr,#tdp-path.x-inner>header,#tdp-path>header:not(:has(.hero)){display:none}
+#tdp-path .dl{grid-column:1/-1}
+html #tdp-path #tabs{top:var(--dev-h);scrollbar-width:none}
+@media(max-width:760px){.x-wide{display:none}.tdp-bar{flex-wrap:nowrap!important}.x-nav a{padding:9px 8px}}
