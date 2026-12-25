@@ -49,7 +49,7 @@ export function onHome(ui) {
 export function onPage(ui) { wireMe(); }
 export function onPath(ui, path, root, trail) {
   root.classList.add("d-win");
-  const title = document.createElement("div"); title.className = "d-title"; title.innerHTML = `<a class="d-close" href="./" aria-label="Close ${ui.esc(path.name)}"></a><b></b>`; root.prepend(title);
+  const title = document.createElement("div"); title.className = "d-title"; title.innerHTML = `<a class="w-close" href="./" aria-label="Close ${ui.esc(path.name)}"></a><b></b>`; root.prepend(title);
   const side = document.createElement("aside"); side.className = "d-day d-win"; root.append(side);
   side.innerHTML = '<header><b></b></header><div class="d-files"></div><p></p>';
   follow(root, trail, ({ t, n, k, day, stage }) => {
