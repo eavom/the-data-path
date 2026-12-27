@@ -41,7 +41,7 @@ test("text from an issue can't become markup", () => {
 
 test("a random username has 12 to 15 letters and numbers, and every avatar can be drawn", async () => {
   const { NAME, places, randomName } = await import("../src/ranking.js"), { avatar, AVATAR, randomAvatar } = await import("../src/avatar.js");
-  for (let i = 0; i < 300; i++) { const n = randomName(), a = randomAvatar(); assert.match(n, /^(?=.{12,15}$)([A-Z][a-z]+){3}$/); assert.match(n, NAME); assert.match(a, AVATAR); assert.ok(!avatar(a).includes("undefined")); }
+  for (let i = 0; i < 300; i++) { const n = randomName(), a = randomAvatar(); assert.match(n, /^[A-Z][a-z]{4,11}$/); assert.match(randomName(1), /^(?=.{8,12}$)([A-Z][a-z]+){2}$/); assert.match(randomName(2), /^(?=.{12,15}$)([A-Z][a-z]+){3}$/); assert.match(randomName(3), /^(?=.{16,20}$)([A-Z][a-z]+){3}$/); assert.match(randomName(3), NAME); assert.match(a, AVATAR); assert.ok(!avatar(a).includes("undefined")); }
   for (let i = 0; i < 200; i++) { assert.ok(randomAvatar("woman")[2] < "k"); assert.ok(randomAvatar("man")[2] >= "k"); }
   assert.deepEqual(places([{ bytes: 9 }, { bytes: 9 }, { bytes: 1 }]).map(x => x.place), [1, 1, 3]);
 });

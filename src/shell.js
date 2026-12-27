@@ -13,7 +13,7 @@ import { MY_KEY, openMy } from "./my.js";
 import { nav, settingsNav, wireNav } from "./nav.js";
 import { PATHS } from "./paths.js";
 import { kept, loadProgress, PROGRESS_KEY } from "./progress.js";
-import { claim, inTurn, randomName, RANK_KEY, send } from "./ranking.js";
+import { claim, freeName, inTurn, randomName, RANK_KEY, send } from "./ranking.js";
 import { find, loadSearch } from "./search.js";
 import { streakOf } from "./streak.js";
 
@@ -79,9 +79,11 @@ export const share = () => inTurn(async () => {
   // The random username, or one picked while the database couldn't reserve it yet.
   for (let i = 0; i < 3 && !p.keys?.length; i++) {
     const got = await claim(db, uid, p).catch(() => ({ is: "later" })); if (got.is === "later") return;
-    await ui.my.set("public", got.is === "ok" ? { keys: got.keys } : { name: randomName() }); p = ui.my.data.public;
+    await ui.my.set("public", got.is === "ok" ? { keys: got.keys } : { name: await freeName(db) }); p = ui.my.data.public;
   }
-  if (await send(db, uid, p, bytesIn(all)) === false) ui.my.set("public", { keys: [] });
+  if (await send(db, uid, p, bytesIn(all)) !== false) return;
+  // The key isn't theirs any more: they changed it in another browser, or put an old backup back.
+  if (await ui.my.again("public")) await send(db, uid, ui.my.data.public, bytesIn(all)); else ui.my.set("public", { keys: [] });
 });
 export const setLast = id => { try { localStorage.setItem(LAST_KEY + ui.user.uid, id); } catch { /* storage may be blocked */ } };
 

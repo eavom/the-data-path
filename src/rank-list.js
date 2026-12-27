@@ -10,13 +10,16 @@ import { bytesIn, share, ui } from "./shell.js";
 const FEW = 5, name = t => esc(t).replace(/([a-z0-9])(?=[A-Z])/g, "$1<wbr>"); // a long name breaks between its words
 // r: undefined while it loads, null while the database has no ranking yet, "offline" when it can't be read.
 export function rankList(r, bytes, few = false) {
-  const head = `<h2>${icon("cup")}Ranking</h2>`, p = ui.my.data.public, own = p.keys?.[p.anon ? 1 : 0], self = place => ({ key: own, bytes, place });
-  const row = x => { const me = x.key === own; return `<li class="${me ? "me" : ""}"><b>${x.place}</b>${avatar(me ? p.avatar : x.avatar, 36)}<span>${me ? `${name(p.name)} <small>${p.anon ? "You, anonymous to others" : "You"}</small>` : x.name ? `<a href="?p=reader&name=${encodeURIComponent(x.name)}">${name(x.name)}</a>` : `<span aria-label="Anonymous reader">••••••••</span>`}</span><em>${icon("bytes", 18)}${size(+x.bytes || 0)}</em></li>`; };
-  const more = few ? btn("board", "See the whole ranking", 'class="tb"', "?p=board") : btn("edit", "Change username or avatar", 'class="tb"', "?p=settings&tab=profile");
-  if (r === undefined) return `${head}<p role="status">Loading the ranking…</p>`;
-  if (r === "offline") return `${head}<p>Couldn't load the ranking. Check your connection and reload the page.</p>`;
-  if (!r) return `${head}<p>${ui.owner ? "Everyone who signs in appears here after the next Push to Dev. Until then you only see yourself." : "The ranking opens soon. Until then you only see yourself."}</p><ol>${row(self(1))}</ol>${more}`;
-  return `${head}<p class="l-big">You're number <b>${r.place}</b> of ${r.count}</p><ol>${r.list.map(row).join("")}${r.list.some(x => x.key === own) ? "" : row(self(r.place))}</ol>${more}`;
+  const p = ui.my.data.public, own = p.keys?.[p.anon ? 1 : 0], self = place => ({ key: own, bytes, place });
+  const row = x => {
+    const me = x.key === own, who = me ? `<span>${name(p.name)}</span><strong>you</strong>${p.anon ? "<small>Anonymous to others</small>" : ""}` : x.name ? `<a href="?p=reader&name=${encodeURIComponent(x.name)}">${name(x.name)}</a>` : `<span aria-label="Anonymous reader">••••••••</span>`;
+    return `<tr${me ? ' class="me"' : ""}><td>${x.place}</td><td><div>${avatar(me ? p.avatar : x.avatar, 30)}<div>${who}</div></div></td><td>${size(+x.bytes || 0)}</td></tr>`;
+  };
+  const say = t => `<p role="status">${t}</p>`, list = (rows, said = "") => said + `<div class="l-tab"><table><thead><tr><th scope="col" aria-label="Place">#</th><th scope="col">username</th><th scope="col">bytes</th></tr></thead><tbody>${rows}</tbody></table></div>` + (few ? btn("board", "See the whole ranking", 'class="tb"', "?p=board") : "");
+  return `<h2>${icon("cup")}Ranking</h2>` + (r === undefined ? say("Loading the ranking…")
+    : r === "offline" ? say("Couldn't load the ranking. Check your connection and reload the page.")
+    : !r ? list(row(self(1)), say(ui.owner ? "Everyone who signs in appears here after the next Push to Dev. Until then you only see yourself." : "The ranking opens soon. Until then you only see yourself."))
+    : list(r.list.map(row).join("") + (r.list.some(x => x.key === own) ? "" : row(self(r.place)))));
 }
 
 // The first few and the reader, on the first page of a roadmap: beside what's there when it fits, else after it. Returns a function that asks again.

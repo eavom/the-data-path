@@ -60,3 +60,4 @@ html #tdp-path #tabs{background:var(--w);padding:0 10px;border-bottom:2px solid 
 html:root{--t-r:0px;--t-acc:var(--k);--t-on:var(--w);--nav-bg:var(--w)}
 html #site a:is([class$="-go"]):has(>.ic){display:inline-flex;align-items:center;justify-content:center;gap:9px}
 .page .tdp-main{margin:28px auto 60px;padding:clamp(22px,3vw,44px);background:var(--w);border:2px solid var(--k);box-shadow:5px 5px 0 light-dark(#17141f,#0b0912)}@media(max-width:940px){.page .tdp-main{margin:14px 10px 40px}}
+.page .tdp-main.l-main{max-width:min(1560px,100% - 56px);padding-inline:clamp(22px,3vw,44px)}@media(max-width:940px){.page .tdp-main.l-main{max-width:calc(100% - 20px)}}

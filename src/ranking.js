@@ -11,16 +11,30 @@ const letters = (n, from = "abcdefghijklmnopqrstuvwxyz0123456789") => [...crypto
 const WORDS = ["Quiet Brave Sunny Clever Swift Lucky Mellow Bright Nimble Cosmic Gentle Rapid Witty Bold Calm Happy Kind Merry Noble Eager Jolly Wise Neat Keen Golden Silver".split(" "),
   "River Forest Ocean Maple Cedar Cloud Star Moon Snow Rain Sky Lake Hill Reef Dawn Breeze Meadow Stone Coral Comet Amber Willow Desert Island Valley Canyon".split(" "),
   "Panda Falcon Otter Tiger Koala Raven Lemur Heron Gecko Bison Lynx Moose Yak Fox Owl Wolf Bear Hawk Deer Robin Finch Whale Seal Crane Swan Puffin".split(" ")];
-// Three real words, 12 to 15 letters together, such as "BraveRiverFox".
-export function randomName() { for (;;) { const name = WORDS.map(pick).join(""); if (name.length >= 12 && name.length <= 15) return name; } }
+const ONE = "Panda Otter Tiger Koala Raven Lemur Heron Gecko Bison Moose Robin Finch Whale Crane Puffin Falcon Badger Beaver Turtle Toucan Parrot Walrus Jaguar River Ocean Maple Cedar Cloud Comet Coral Amber Willow Meadow Canyon Valley Breeze Stone Island Harbor Summit Ridge Pebble Acorn Aspen Birch Clover Daisy Tulip Lotus Olive Mango Peach Lemon Berry Basil Pearl Topaz Quartz Prism Pixel Vector Delta Orbit Atlas Lunar Solar Polar Astro Rocket Ember Spark Scout Tempo Piano Flute Zephyr Sunny Lucky Dolphin Penguin Leopard Panther Buffalo Peacock Hedgehog Kangaroo Flamingo Pelican Sparrow Kingfisher Butterfly Dragonfly Mountain Waterfall Rainforest Lagoon Glacier Horizon Sunrise Moonlight Starlight Thunder Rainbow Volcano Avalanche Evergreen Sunflower Lavender Marigold Blossom Orchid Jasmine Cinnamon Saffron Coconut Blueberry Sapphire Emerald Turquoise Crystal Obsidian Galaxy Nebula Eclipse Meteor Satellite Asteroid Voyager Explorer Navigator Pioneer Wanderer Adventurer Captain Compass Lantern Lighthouse Telescope Symphony Harmony Melody Mosaic Origami Marathon Champion Maverick Trailblazer Pathfinder Stargazer Wayfarer Brainwave Quicksilver Firefly Hummingbird".split(" ");
+// Real words, and longer the more names are taken: "Otter" or "Lighthouse", then "SunnyFalcon", "CalmRiverSwan", "GentleMeadowFalcon". [words, fewest letters, most]
+const SIZES = [[1, 5, 12], [2, 8, 12], [3, 12, 15], [3, 16, 20]];
+export function randomName(size = 0) {
+  const [words, least, most] = SIZES[size]; if (words === 1) return pick(ONE);
+  for (;;) { const name = (words === 2 ? [pick(WORDS.slice(0, 2)), WORDS[2]] : WORDS).map(pick).join(""); if (name.length >= least && name.length <= most) return name; }
+}
+// One that nobody has. Several of each size are tried before a longer one.
+export async function freeName(db, not = "") {
+  if (!(await known(db))) return randomName();
+  for (let size = 0; size < SIZES.length; size++) {
+    const some = [...new Set(Array.from({ length: size ? 5 : 10 }, () => randomName(size)))].filter(n => n !== not), at = (await Promise.all(some.map(n => nameIs(db, n)))).indexOf("free");
+    if (at >= 0) return some[at];
+  }
+  return randomName(SIZES.length - 1);
+}
 
 // The database's rules may be older than usernames. This key can't be anyone's, so only old rules refuse it.
 const known = db => getDocFromServer(doc(db, "names", "-")).then(() => true, e => { if (refused(e)) return false; throw e; });
 // "free", "taken" or "later", without taking it. A name of the reader's own counts as free.
 export async function isFree(db, name) {
-  if (!(await known(db))) return "later";
-  return getDocFromServer(doc(db, "names", name.toLowerCase())).then(() => "free", e => { if (refused(e)) return "taken"; throw e; });
+  return (await known(db)) ? nameIs(db, name) : "later";
 }
+const nameIs = (db, name) => getDocFromServer(doc(db, "names", name.toLowerCase())).then(() => "free", e => { if (refused(e)) return "taken"; throw e; });
 // One at a time: two of these at once would each find the other's half-done work in the way.
 let last = Promise.resolve();
 export const inTurn = fn => (last = last.then(fn, fn));
@@ -34,6 +48,7 @@ export async function claim(db, uid, p) {
   for (const k of want) if (k !== name || !mine) b.set(doc(db, "names", k), { uid });
   for (const k of held) { b.delete(doc(db, "ranking", k)); if (!want.includes(k)) b.delete(doc(db, "names", k)); }
   try { await b.commit(); } catch (e) { if (refused(e)) return { is: "taken" }; throw e; } // someone was faster
+  try { localStorage.removeItem(RANK_KEY + uid); } catch { /* storage may be blocked */ } // its line is gone, so the same one is sent again
   return { is: "ok", keys: want };
 }
 // Sends the reader's line. p.keys: the username's key, and the hidden one when they're anonymous. False when the keys aren't theirs, as after an old backup.

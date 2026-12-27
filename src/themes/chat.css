@@ -54,3 +54,4 @@ html #tdp-path .go.go{background:var(--me);color:#17120f;border-radius:99px;padd
 html:root{--t-r:16px;--t-acc:var(--me);--t-on:#17120f}
 html #site a:is([class$="-go"]):has(>.ic){display:inline-flex;align-items:center;justify-content:center;gap:9px}
 .page .tdp-main{margin:24px auto 60px;padding:clamp(22px,3vw,44px);background:var(--bub);border-radius:26px}@media(max-width:940px){.page .tdp-main{margin:12px 10px 40px}}
+.page .tdp-main.l-main{max-width:min(1560px,100% - 56px);padding-inline:clamp(22px,3vw,44px)}@media(max-width:940px){.page .tdp-main.l-main{max-width:calc(100% - 20px)}}

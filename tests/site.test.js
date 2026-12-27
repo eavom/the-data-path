@@ -274,28 +274,75 @@ test("enrolling starts a roadmap; finishing a part earns Bytes and a streak, and
 });
 
 test("everyone is ranked by Bytes under a username of their own, or masked", { skip: !real }, async () => {
-  const board = async p => { await p.goto(base + "?p=board"); await p.waitForSelector(".l-rank .l-big"); }, save = async (p, name) => { await p.goto(base + "?p=settings"); await p.fill("#pf-name", name); await p.click("#pf [type=submit]"); };
+  const board = async p => { await p.goto(base + "?p=board"); await p.waitForSelector(".l-rank .me"); }, save = async (p, name) => { await p.goto(base + "?p=settings"); await p.fill("#pf-name", name); await p.click("#pf [type=submit]"); };
   const said = (p, t) => p.waitForFunction(t => [...document.querySelectorAll("#pf .pf-m")].some(m => m.textContent.includes(t)), t);
   const p = await open(); await p.goto(base); await signIn(p, "rio"); await p.waitForSelector(".x-bytes"); assert.equal(await p.textContent(".x-bytes b"), "0 Bytes");
   await p.goto(base + "?p=roadmap"); await p.click("#enroll"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]"); await p.locator("[data-done]").first().click(); await p.waitForSelector("#earned"); await p.waitForTimeout(1200);
-  await board(p); assert.equal(await p.locator(".l-rank li").count(), +(await p.textContent(".l-rank .l-big")).match(/of (\d+)/)[1]); assert.match(await p.textContent(".l-rank .me span"), /^[A-Za-z0-9]{12,15} You$/);
+  await board(p); assert.match(await p.textContent(".l-rank .me span"), /^[A-Za-z0-9]{5,20}$/); assert.equal(await p.locator('.l-rank a[href*="settings"]').count(), 0);
   await save(p, "no spaces"); await said(p, "only letters and numbers"); await save(p, "Rio1"); await said(p, "Saved."); assert.equal(await p.textContent("summary .x-name"), "Rio1"); await fits(p); await p.click("[data-shuffle]"); await p.locator("[data-av]").nth(3).click(); await p.click("#pf [type=submit]"); await said(p, "Saved."); await shot(p, "username", { fullPage: true });
   const q = await open(); await q.goto(base); await signIn(q, "sam"); await q.waitForSelector(".x-bytes"); await save(q, "rio1"); await said(q, "already has that one"); await save(q, "Sam1"); await said(q, "Saved.");
-  await board(q); const mine = +(await q.textContent(".l-rank .l-big b")); assert.ok(mine > 1); await q.click('.l-rank a:has-text("Rio1")'); await q.waitForSelector(".r-who"); assert.match(await q.textContent(".r-who"), /Rio1.*16 Bytes/s); await shot(q, "reader");
+  await board(q); const mine = +(await q.textContent(".l-rank .me td")); assert.ok(mine > 1); await q.click('.l-rank a:has-text("Rio1")'); await q.waitForSelector(".r-who"); assert.match(await q.textContent(".r-who"), /Rio1.*16 Bytes/s); await shot(q, "reader");
   // Anonymous: the name is gone from the page and from the data, and nobody else can take it meanwhile.
   await p.goto(base + "?p=settings"); await p.click("#u-anon"); await said(p, "anonymous now"); await p.waitForTimeout(800);
-  await board(p); assert.match(await p.textContent(".l-rank .me"), /Rio1 You, anonymous to others/);
+  await board(p); assert.match(await p.textContent(".l-rank .me"), /Rio1youAnonymous to others/);
   // The first few are also on a roadmap's first page, and there too nobody hidden is named.
-  await q.goto(base + "?p=roadmap"); await q.waitForSelector(".l-rank .l-big, #enroll"); if (await q.locator("#enroll").count()) { await q.click("#enroll"); await q.waitForSelector(".l-rank .l-big"); } assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator(".l-rank li").count() <= 6); assert.match(await q.textContent(".l-rank .me"), /Sam1/); assert.match(await q.textContent('.x-list [aria-current="page"]'), /Roadmaps/); await fits(q);
+  await q.goto(base + "?p=roadmap"); await q.waitForSelector(".l-rank .me, #enroll"); if (await q.locator("#enroll").count()) { await q.click("#enroll"); await q.waitForSelector(".l-rank .me"); } assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator(".l-rank tbody tr").count() <= 6); assert.match(await q.textContent(".l-rank .me"), /Sam1/); assert.match(await q.textContent('.x-list [aria-current="page"]'), /Roadmaps/); await fits(q);
   await board(q); assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator('.l-rank [aria-label="Anonymous reader"]').count() >= 1); await shot(q, "ranking");
   let lines; await env.withSecurityRulesDisabled(async c => { lines = (await getDocs(collection(c.firestore(), "ranking"))).docs.map(d => d.id + JSON.stringify(d.data())).join(); }); assert.ok(!/rio1/i.test(lines) && !lines.includes(await uidOf(p)));
   await save(q, "RIO1"); await said(q, "already has that one");
   assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
 });
 
+test("two accounts share nothing, in one browser or in two: each starts with a random avatar and no favourites", { skip: !real }, async () => {
+  const p = await open(), seen = new Set(), start = async (p, name, gender) => {
+    await p.goto(base); await p.waitForSelector("#tdp-signin"); await person(p, name); await p.click("#tdp-signin"); await p.waitForSelector(".pf-main form"); await p.waitForTimeout(500);
+    const now = () => p.getAttribute(".pf-pick [data-av][aria-pressed=true]", "data-av"), first = await now(); assert.ok(!seen.has(first)); seen.add(first); assert.equal(await p.locator(".pf-favs [data-av]").count(), 0); assert.equal(await p.inputValue("#pf-first"), "");
+    await p.fill("#pf-first", name); await p.check(`[name=gender][value=${gender}]`, { force: true }); const got = await now(); assert.ok(!seen.has(got)); seen.add(got); assert.equal(got[2] < "k", gender === "woman"); return got;
+  };
+  const save = async p => { await p.click("[type=submit]"); await p.waitForSelector(".tdp-bar"); await p.goto(base + "?p=settings"); await p.waitForSelector("#pf form"); await p.waitForTimeout(400); return [await p.getAttribute(".pf-pick [data-av][aria-pressed=true]", "data-av"), await p.locator(".pf-favs [data-av]").evaluateAll(b => b.map(x => x.dataset.av))]; };
+  await start(p, "ana", "woman"); const pick = await p.locator(".pf-pick [data-av]").nth(3).getAttribute("data-av"); await p.click(`.pf-pick [data-av="${pick}"]`); assert.deepEqual(await save(p), [pick, [pick]]); seen.add(pick);
+  await p.click("summary:has(.x-name)"); await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin");
+  const second = await start(p, "ben", "man"); assert.deepEqual(await save(p), [second, []]);
+  const q = await open(), third = await start(q, "cleo", "woman"); assert.deepEqual(await save(q), [third, []]);
+  // The first one still has theirs.
+  await p.click("summary:has(.x-name)"); await p.click("#tdp-out"); await p.waitForSelector("#tdp-signin"); await person(p, "ana"); await p.click("#tdp-signin"); await p.waitForSelector(".tdp-bar"); await p.goto(base + "?p=settings"); await p.waitForSelector(`.pf-favs [data-av="${pick}"][aria-pressed=true]`);
+  assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
+});
+
+test("others see a new reader's username and avatar at once, and the new ones after a change, also from a second browser", { skip: !real }, async () => {
+  const p = await open(), q = await open(), first = async (p, name) => { await p.goto(base); await p.waitForSelector("#tdp-signin"); await person(p, name); await p.click("#tdp-signin"); };
+  const join = async (p, name) => { await first(p, name); await p.waitForSelector(".pf-main form"); await p.waitForTimeout(500); await p.fill("#pf-first", name); await p.check("[name=gender][value=man]", { force: true }); await p.fill("#pf-name", name + "Starts"); await p.waitForTimeout(900); await p.click("[type=submit]"); await p.waitForSelector(".tdp-bar"); await p.waitForTimeout(1200); };
+  const seen = async () => { await p.goto(base + "?p=board"); await p.waitForSelector(".l-rank .me"); await p.waitForTimeout(600); return p.evaluate(() => ({ names: [...document.querySelectorAll(".l-rank tbody tr a")].map(a => a.textContent), hidden: document.querySelectorAll(".l-rank [aria-label='Anonymous reader']").length })); };
+  await join(p, "ivo"); const before = await seen(); await join(q, "nils"); let r = await seen(); assert.ok(r.names.includes("nilsStarts"), JSON.stringify(r)); assert.equal(r.hidden, before.hidden);
+  const rename = async (q, to) => { await q.goto(base + "?p=settings"); await q.waitForSelector("#pf-name"); await q.waitForTimeout(600); assert.equal(await q.isChecked("#u-anon"), false); await q.fill("#pf-name", to); await q.waitForTimeout(900); await q.click("#pf [type=submit]"); await q.waitForTimeout(1500); };
+  await rename(q, "nilsAgain"); r = await seen(); assert.ok(r.names.includes("nilsAgain") && !r.names.includes("nilsStarts"), JSON.stringify(r)); assert.equal(r.hidden, before.hidden);
+  // Hidden in one browser and shown again in another leaves no masked line behind.
+  const q2 = await open(); await first(q2, "nils"); await q2.waitForSelector(".tdp-bar"); await q2.waitForTimeout(1200);
+  await q.goto(base + "?p=settings"); await q.waitForTimeout(600); await q.click("#u-anon"); await q.waitForTimeout(1500); r = await seen(); assert.equal(r.hidden, before.hidden + 1);
+  await q2.goto(base + "?p=settings"); await q2.waitForTimeout(1500); await q2.click("#u-anon"); await q2.waitForTimeout(1500); r = await seen(); assert.equal(r.hidden, before.hidden); assert.ok(r.names.includes("nilsAgain"), JSON.stringify(r));
+  // The first browser still has the page from when it was hidden. It takes over the change instead of hiding again.
+  await q.fill("#pf-last", "Later"); await q.click("#pf [type=submit]"); await q.waitForTimeout(2000); r = await seen(); assert.equal(r.hidden, before.hidden); assert.ok(r.names.includes("nilsAgain"), JSON.stringify(r));
+  for (const x of [p, q, q2]) { assert.deepEqual(x.errs, []); await x.context().close(); }
+});
+
+test("a random username is one word nobody has, and only joins words when the single ones are taken", { skip: !real }, async () => {
+  const ones = readFileSync("src/ranking.js", "utf8").match(/const ONE = "([^"]+)"/)[1].split(" "); assert.equal(new Set(ones).size, ones.length);
+  const p = await open(); await p.goto(base); await p.waitForSelector("#tdp-signin"); await person(p, "otis"); await p.click("#tdp-signin"); await p.waitForSelector(".pf-main form"); await p.waitForTimeout(900);
+  const next = async () => { const was = await p.inputValue("#pf-name"); await p.click("[data-random]"); await p.waitForFunction(w => document.querySelector("#pf-name").value !== w, was); return p.inputValue("#pf-name"); };
+  assert.ok(ones.includes(await p.inputValue("#pf-name"))); assert.ok(ones.includes(await next()));
+  const all = f => env.withSecurityRulesDisabled(async c => { for (const w of ones) await f(c.firestore().doc("names/" + w.toLowerCase())); }), had = new Set();
+  await all(async d => { if ((await d.get()).exists) had.add(d.id); else await d.set({ uid: "nobody" }); });
+  try { assert.match(await next(), /^(?=.{8,12}$)([A-Z][a-z]+){2}$/); await p.waitForFunction(() => /is free/.test(document.querySelector("#pf-name-m").textContent)); }
+  finally { await all(async d => { if (!had.has(d.id)) await d.delete(); }); }
+  // Someone takes the random one while the form is open: saving gives another instead of an error.
+  const lost = await next(); await p.waitForFunction(() => /is free/.test(document.querySelector("#pf-name-m").textContent)); await env.withSecurityRulesDisabled(c => c.firestore().doc("names/" + lost.toLowerCase()).set({ uid: "nobody" }));
+  await p.fill("#pf-first", "Otis"); await p.check("[name=gender][value=none]", { force: true }); await p.click("[type=submit]"); await p.waitForSelector(".tdp-bar"); const mine = await p.evaluate(() => JSON.parse(localStorage[Object.keys(localStorage).find(k => k.startsWith("tdp-my:"))]).public); assert.notEqual(mine.name, lost); assert.equal(mine.keys[0], mine.name.toLowerCase());
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
+
 test("the first sign-in asks who the reader is, and nothing opens before that", { skip: !real }, async () => {
   const p = await open(); await p.goto(base + "?p=board"); await p.waitForSelector("#tdp-signin"); await person(p, "wren"); await p.click("#tdp-signin"); await p.waitForSelector(".pf-main form");
-  assert.equal(await p.locator(".tdp-bar").count(), 0); assert.equal(await p.inputValue("#pf-email"), "wren@example.com"); assert.match(await p.inputValue("#pf-name"), /^[A-Za-z0-9]{12,15}$/); await fits(p); await p.setViewportSize({ width: 1200, height: 900 });
+  assert.equal(await p.locator(".tdp-bar").count(), 0); assert.equal(await p.inputValue("#pf-email"), "wren@example.com"); assert.match(await p.inputValue("#pf-name"), /^[A-Za-z0-9]{5,20}$/); await fits(p); await p.setViewportSize({ width: 1200, height: 900 });
   await p.click("[type=submit]"); await p.waitForSelector("#pf-gender-m.bad"); assert.equal(await p.evaluate(() => document.activeElement.id), "pf-first");
   await p.reload(); await p.waitForSelector(".pf-main form"); // still the same page
   await p.fill("#pf-first", "Fay"); await p.check("[name=gender][value=woman]", { force: true }); assert.equal(await p.getAttribute('[data-who="woman"]', "aria-pressed"), "true"); assert.equal(await p.locator("[data-av]").count(), 12);
@@ -310,7 +357,7 @@ test("the first sign-in asks who the reader is, and nothing opens before that", 
   const tab = t => p.click(`.st-tabs a:has-text("${t}")`), shown = () => p.locator(".st-body>section:visible").evaluateAll(s => s.map(x => x.id).join()); assert.equal(await p.locator(".st-tabs a").count(), 3); await fits(p);
   await tab("Your profile"); assert.equal(await p.inputValue("#pf-first"), "Fay");
   // The avatar that was saved is a favourite too. Trying one on isn't, and a heart takes one away.
-  const mine = await p.getAttribute('.pf-pick [data-av][aria-pressed=true]', "data-av"); assert.deepEqual(await favs(), [mine, like]); await p.locator(".pf-pick [data-av]").nth(2).click(); assert.equal((await favs()).length, 2); await p.click(`.pf-favs [data-av="${like}"]`); assert.equal(await p.getAttribute('.pf-pick [data-av][aria-pressed=true]', "data-av"), like); await p.click("#pf [type=submit]"); await p.waitForSelector('#pf-all-m:text-is("Saved.")'); assert.deepEqual(await favs(), [mine, like]); await p.click(`.pf-favs [data-fav="${mine}"]`); await p.waitForFunction(() => document.querySelectorAll(".pf-favs [data-av]").length === 1); await shot(p, "favs"); await p.fill("#pf-first", "Faye"); await tab("Theme"); assert.equal(await shown(), "st-theme"); assert.match(await p.textContent(".st-tabs a:first-child"), /Not saved/);
+  assert.deepEqual(await favs(), [like]); const mine = await p.locator(".pf-pick [data-av]").nth(1).getAttribute("data-av"); await p.click(`.pf-pick [data-av="${mine}"]`); assert.deepEqual(await favs(), [like]); await p.click("#pf [type=submit]"); await p.waitForFunction(() => document.querySelectorAll(".pf-favs [data-av]").length === 2); assert.deepEqual(await favs(), [mine, like]); await p.locator(".pf-pick [data-av]").nth(2).click(); assert.equal((await favs()).length, 2); await p.click(`.pf-favs [data-av="${like}"]`); assert.equal(await p.getAttribute('.pf-pick [data-av][aria-pressed=true]', "data-av"), like); await p.click("#pf [type=submit]"); await p.waitForSelector('#pf-all-m:text-is("Saved.")'); assert.deepEqual(await favs(), [mine, like]); await p.click(`.pf-favs [data-fav="${mine}"]`); await p.waitForFunction(() => document.querySelectorAll(".pf-favs [data-av]").length === 1); await shot(p, "favs"); await p.fill("#pf-first", "Faye"); await tab("Theme"); assert.equal(await shown(), "st-theme"); assert.match(await p.textContent(".st-tabs a:first-child"), /Not saved/);
   await p.goBack(); await p.goBack(); assert.equal(await shown(), "st-data"); await p.goForward(); await p.goForward(); assert.equal(await shown(), "st-theme"); assert.match(p.url(), /tab=theme/);
   let asks = 0; p.on("dialog", x => { asks++; x.accept(); }); await p.check("[name=theme][value=focus]", { force: true }); await p.waitForFunction(() => document.documentElement.dataset.look === "focus" && document.querySelector(".st-tabs small")); assert.equal(asks, 0); assert.equal(await shown(), "st-theme");
   await tab("Your profile"); assert.equal(await p.inputValue("#pf-first"), "Faye"); await p.click('.tdp-bar a[href="?p=notes"]:visible, .tdp-bar .x-menu:visible'); await p.waitForTimeout(300); if (!asks) await p.goto(base + "?p=notes"); assert.equal(asks, 1);

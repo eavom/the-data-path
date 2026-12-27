@@ -1,6 +1,6 @@
 // The reader's own settings: theme, username and what of theirs is public, their private profile and favourite avatars, the roadmaps they enrolled in, and the days they studied.
 // Kept in this browser and in users/{uid}/me/{name}. When Firestore refuses (its rules aren't published yet) the browser's copy still works.
-import { collection, doc, getDocs, setDoc } from "firebase/firestore";
+import { collection, doc, getDocFromServer, getDocs, setDoc } from "firebase/firestore";
 import { dayOf } from "./streak.js";
 
 export const MY_KEY = "tdp-my:";
@@ -17,6 +17,8 @@ export function openMy(db, uid) {
     data, lost: false, synced: null, // null until it's known
     watch: fn => listeners.add(fn),
     set(name, patch) { data[name] = { ...data[name], ...patch }; store(); return send(name); },
+    // Takes over what another browser changed since. True when there was something newer.
+    async again(name) { const d = (await getDocFromServer(doc(db, "users", uid, "me", name)).catch(() => null))?.data(); if (!d || (d.at || 0) <= (data[name].at || 0)) return false; data[name] = d; store(); return true; },
     enroll: id => my.set("enrolled", { [id]: Date.now() }),
     studied() { const d = dayOf(); if (!data.days[d]) my.set("days", { [d]: 1 }); },
   };
