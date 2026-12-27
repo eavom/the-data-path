@@ -25,11 +25,60 @@ service cloud.firestore {
         && d.color is int && d.color >= 0 && d.color <= 7;
     }
 
-    // The key that opens the encrypted paths in the repository: for signed-in GitHub users only.
-    // The owner creates it once. It can't be replaced from the site, because published files depend on it.
-    match /content/{doc} {
+    function myGithubId() {
+      return request.auth.token.firebase.identities['github.com'][0];
+    }
+    // Who may see a roadmap: everyone who signs in, unless roadmaps/{id} says only the owner ("me") or only some people ("some", by GitHub user id).
+    function mayRead(id) {
+      return viaGithub() && (isOwner()
+        || !exists(/databases/$(database)/documents/roadmaps/$(id))
+        || get(/databases/$(database)/documents/roadmaps/$(id)).data.who == 'all'
+        || (get(/databases/$(database)/documents/roadmaps/$(id)).data.who == 'some'
+          && myGithubId() in get(/databases/$(database)/documents/roadmaps/$(id)).data.ids));
+    }
+
+    // The keys that open the encrypted roadmaps in the repository. "key" is shared by all that have none of their own;
+    // "key-{id}" opens one roadmap, for those who may see it.
+    // The owner creates each once. They can't be replaced from the site, because published files depend on them.
+    match /content/key {
       allow read: if viaGithub();
       allow create: if isOwner();
+    }
+    match /content/{doc} {
+      allow read: if doc.matches('^key-[a-z0-9-]+$') && mayRead(doc.split('key-')[1]);
+      allow create: if isOwner() && doc.matches('^key-[a-z0-9-]+$');
+    }
+
+    // Who can see each roadmap. A reader who may not see one can't read this either, which is how the site knows not to show it.
+    match /roadmaps/{id} {
+      allow get: if mayRead(id);
+      allow list: if isOwner();
+      allow write: if isOwner() && (request.resource == null
+        || (request.resource.data.keys().hasOnly(['who', 'ids']) && request.resource.data.who in ['all', 'me', 'some']
+          && request.resource.data.ids is list && request.resource.data.ids.size() <= 200));
+    }
+    // The names behind those GitHub ids, for the owner's admin panel.
+    match /people/{id} {
+      allow read, write: if isOwner();
+    }
+    // Someone asks to see a private roadmap. The id and address are the ones GitHub gave, not what they typed.
+    match /requests/{doc} {
+      allow read, delete: if isOwner();
+      allow create, update: if viaGithub() && request.resource.data.path is string && request.resource.data.path.size() <= 40
+        && doc == request.auth.uid + '~' + request.resource.data.path
+        && request.resource.data.keys().hasOnly(['path', 'id', 'name', 'email', 'at'])
+        && request.resource.data.id == myGithubId()
+        && request.resource.data.email == request.auth.token.get('email', '')
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100
+        && request.resource.data.at == request.time;
+    }
+
+    // The owner's backlog.
+    match /issues/{n} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && n == string(request.resource.data.n)
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.body is string && request.resource.data.body.size() <= 60000;
     }
     // The other half of that key can only lock files, so anyone may read it.
     match /public/{doc} {
@@ -46,11 +95,31 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
+    // Whose each line of the ranking is. A key is a username in small letters, or "~" and random letters for someone who is anonymous.
+    // The first to take a key has it, and nobody else learns whose it is.
+    match /names/{key} {
+      allow get: if viaGithub() && (resource == null || resource.data.uid == request.auth.uid);
+      allow create: if viaGithub() && key.matches('^([a-z0-9]{3,20}|~[a-z0-9]{20})$')
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
+      allow delete: if viaGithub() && resource.data.uid == request.auth.uid;
+    }
+    // The ranking: everyone signed in sees Bytes, and the username and avatar of those who aren't anonymous.
+    match /ranking/{key} {
+      allow read: if viaGithub();
+      allow delete: if viaGithub() && get(/databases/$(database)/documents/names/$(key)).data.uid == request.auth.uid;
+      allow create, update: if viaGithub() && getAfter(/databases/$(database)/documents/names/$(key)).data.uid == request.auth.uid
+        && request.resource.data.bytes is int && request.resource.data.bytes >= 0 && request.resource.data.bytes <= 10000000
+        && (key.matches('^~.*') ? request.resource.data.keys().hasOnly(['bytes'])
+          : (request.resource.data.keys().hasOnly(['bytes', 'name', 'avatar']) && request.resource.data.name is string && request.resource.data.name.lower() == key
+            && request.resource.data.avatar is string && request.resource.data.avatar.matches('^[a-j]{6}$')));
+    }
+
     // Each learner's progress and notes: that learner only, the site owner included.
     match /users/{uid}/{path}/{doc} {
       allow read, delete: if viaGithub() && request.auth.uid == uid;
       allow create, update: if viaGithub() && request.auth.uid == uid
         && (path in ['roadmap', 'beginner']
+          || (path == 'me' && doc in ['look', 'enrolled', 'days', 'public'] && request.resource.data.size() <= 5000)
           || (path == 'notes' && isNote(request.resource.data))
           || (path == 'keywords' && isKeyword(request.resource.data)));
     }

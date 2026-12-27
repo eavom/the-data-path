@@ -6,7 +6,8 @@
     "start": "node tools/local.mjs --open",
     "build": "node tools/build.mjs",
     "publish-paths": "node tools/publish.mjs && npm run release",
-    "test": "firebase emulators:exec --project demo-tdp \"node --test tests/publish-rules.test.js tests/rules.test.js tests/site.test.js tests/local.test.js\"",
+    "test": "firebase emulators:exec --project demo-tdp \"node --test tests/unit.test.js tests/publish-rules.test.js tests/rules.test.js tests/site.test.js tests/local.test.js\"",
+    "check": "npm run build && node --test tests/unit.test.js tests/publish-rules.test.js",
     "release": "npm run build && node tools/release.mjs",
     "go-live": "node tools/go-live.mjs",
     "to-dev": "node tools/to-dev.mjs"

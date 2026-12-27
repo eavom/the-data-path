@@ -67,3 +67,47 @@ test("only the owner names the release Live shows, and everyone can read it", as
   await assertSucceeds(setDoc(doc(own, "site/live"), good)); await assertSucceeds(setDoc(doc(own, "site/live"), good));
   await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), "site/live")));
 });
+test("a roadmap that isn't for everyone, and its key, open only for the people let in", async () => {
+  const own = as("own", github("23267418")), ann = as("ann", github("1")), bob = as("bob", github("2")), out = env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(ann, "roadmaps/beginner"))); await assertFails(getDoc(doc(out, "roadmaps/beginner")));
+  await assertFails(setDoc(doc(ann, "roadmaps/beginner"), { who: "all", ids: [] })); await assertFails(setDoc(doc(own, "roadmaps/beginner"), { who: "anyone", ids: [] }));
+  await assertSucceeds(setDoc(doc(own, "content/key-beginner"), { jwk: "x" })); await assertFails(setDoc(doc(own, "content/key-beginner"), { jwk: "y" })); await assertFails(setDoc(doc(ann, "content/key-roadmap"), { jwk: "y" }));
+  await assertSucceeds(getDoc(doc(ann, "content/key-beginner")));
+  await assertSucceeds(setDoc(doc(own, "roadmaps/beginner"), { who: "some", ids: ["1"] }));
+  await assertSucceeds(getDoc(doc(ann, "content/key-beginner"))); await assertSucceeds(getDoc(doc(ann, "roadmaps/beginner")));
+  await assertFails(getDoc(doc(bob, "content/key-beginner"))); await assertFails(getDoc(doc(bob, "roadmaps/beginner"))); await assertFails(getDocs(collection(ann, "roadmaps")));
+  await assertSucceeds(setDoc(doc(own, "roadmaps/beginner"), { who: "me", ids: ["1"] }));
+  await assertFails(getDoc(doc(ann, "content/key-beginner"))); await assertSucceeds(getDoc(doc(own, "content/key-beginner"))); await assertSucceeds(getDocs(collection(own, "roadmaps")));
+});
+test("asking for access carries only what GitHub said about the person", async () => {
+  const own = as("own", github("23267418")), ann = as("ann", { ...github("1"), email: "ann@example.com" });
+  const ask = { path: "roadmap", id: "1", name: "Ann", email: "ann@example.com", at: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(ann, "requests/ann~roadmap"), ask));
+  await assertFails(setDoc(doc(ann, "requests/ann~roadmap"), { ...ask, id: "2" })); await assertFails(setDoc(doc(ann, "requests/ann~roadmap"), { ...ask, email: "boss@example.com" })); await assertFails(setDoc(doc(ann, "requests/bob~roadmap"), ask));
+  await assertFails(getDocs(collection(ann, "requests"))); await assertSucceeds(getDocs(collection(own, "requests"))); await assertSucceeds(deleteDoc(doc(own, "requests/ann~roadmap")));
+  await assertFails(setDoc(doc(ann, "people/1"), { name: "x" })); await assertSucceeds(setDoc(doc(own, "people/1"), { name: "Ann" })); await assertFails(getDoc(doc(ann, "people/1")));
+});
+test("issues belong to the owner, and can't be deleted or renumbered", async () => {
+  const own = as("own", github("23267418")), ann = as("ann", github("1")), issue = { n: 1, title: "t", body: "b", status: "open", kind: "idea", sum: "", created: 1, updated: 1 };
+  await assertSucceeds(setDoc(doc(own, "issues/1"), issue)); await assertFails(setDoc(doc(own, "issues/2"), issue)); await assertFails(deleteDoc(doc(own, "issues/1")));
+  await assertFails(getDoc(doc(ann, "issues/1"))); await assertFails(getDocs(collection(ann, "issues"))); await assertFails(setDoc(doc(ann, "issues/3"), { ...issue, n: 3 }));
+});
+test("a reader's own settings are theirs, and only the known ones", async () => {
+  const ann = as("ann", github("1")), bob = as("bob", github("2"));
+  for (const name of ["look", "enrolled", "days"]) await assertSucceeds(setDoc(doc(ann, "users/ann/me", name), { a: 1 }));
+  await assertFails(setDoc(doc(ann, "users/ann/me/other"), {})); await assertFails(getDocs(collection(bob, "users/ann/me")));
+});
+test("a ranking line belongs to whoever holds its key, an anonymous one says nothing but Bytes, and keys keep their owner to themselves", async () => {
+  const ann = as("ann", github("1")), bob = as("bob", github("2")), out = env.unauthenticatedContext().firestore(), hidden = "~abcdefghij0123456789", line = { bytes: 64, name: "Ann1", avatar: "abcdef" };
+  await assertSucceeds(getDoc(doc(ann, "names/-")));
+  await assertFails(setDoc(doc(ann, "ranking/ann1"), line)); // not hers yet
+  await assertSucceeds(setDoc(doc(ann, "names/ann1"), { uid: "ann" })); await assertSucceeds(setDoc(doc(ann, "ranking/ann1"), line));
+  for (const bad of [{ ...line, name: "Bob" }, { ...line, bytes: -1 }, { ...line, bytes: "9" }, { ...line, email: "x" }, { ...line, avatar: "<b>" }, { bytes: 1 }]) await assertFails(setDoc(doc(ann, "ranking/ann1"), bad));
+  await assertFails(setDoc(doc(bob, "names/ann1"), { uid: "bob" })); await assertFails(getDoc(doc(bob, "names/ann1"))); await assertFails(getDocs(collection(bob, "names"))); await assertFails(deleteDoc(doc(bob, "names/ann1")));
+  for (const bad of ["Bob", "b-b", "bo", "b".repeat(21)]) await assertFails(setDoc(doc(bob, "names/" + bad), { uid: "bob" }));
+  await assertFails(setDoc(doc(bob, "names/bob"), { uid: "ann" }));
+  await assertSucceeds(getDocs(collection(bob, "ranking"))); await assertFails(getDocs(collection(out, "ranking")));
+  await assertFails(setDoc(doc(bob, "ranking/ann1"), line)); await assertFails(deleteDoc(doc(bob, "ranking/ann1")));
+  await assertSucceeds(setDoc(doc(ann, "names/" + hidden), { uid: "ann" })); await assertSucceeds(setDoc(doc(ann, "ranking/" + hidden), { bytes: 64 })); await assertFails(setDoc(doc(ann, "ranking/" + hidden), line)); await assertFails(getDoc(doc(bob, "names/" + hidden)));
+  await assertSucceeds(deleteDoc(doc(ann, "ranking/ann1")));
+});

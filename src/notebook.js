@@ -4,7 +4,9 @@
 import { collection, doc, onSnapshot, setDoc, writeBatch } from "firebase/firestore";
 import { esc } from "./firebase.js";
 import { keptFor, unpackDrafts } from "./keep.js";
+import { btn } from "./icons.js";
 import { placeInfo, placeOf } from "./places.js";
+import { tagField } from "./tag-field.js";
 
 export const COLORS = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
 const MAX_TAGS = 20;
@@ -63,47 +65,26 @@ let serial = 0;
 export function mountEditor(nb, root, { key, where, note, onDone, cancel }) {
   const n = ++serial, d = nb.drafts.get(key) || { title: note?.title || "", text: note?.text || "", tags: new Set(note?.keywords), name: "", dirty: false };
   nb.drafts.set(key, d);
-  root.innerHTML = `<form class="n-form"><label for="nt${n}">Note</label><textarea id="nt${n}" data-f="text" rows="5" maxlength="20000">${esc(d.text)}</textarea>
-<label for="ni${n}">Title <span class="n-opt">(optional)</span></label><input id="ni${n}" data-f="title" maxlength="200" autocomplete="off" value="${esc(d.title)}">
-<div class="n-label" id="np${n}">Tags <span class="n-opt">(at least one)</span></div><div class="n-chips n-pick" role="group" aria-labelledby="np${n}"></div>
-<div class="n-row n-new"><input data-f="name" maxlength="40" autocomplete="off" aria-label="New tag" placeholder="New tag" value="${esc(d.name)}">${colorDots("nc" + n, nb.tags.length % COLORS.length)}<button type="button" data-nb="addtag">Add tag</button></div>
-<div class="n-row"><button type="submit" class="n-main">${note ? "Save changes" : "Save note"}</button>${cancel ? `<button type="button" data-nb="cancel">Cancel</button>` : ""}</div><p class="n-msg" role="status" hidden></p></form>`;
+  root.innerHTML = `<form class="n-form"><label for="ni${n}">Title <span class="n-opt">(optional)</span></label><input id="ni${n}" data-f="title" maxlength="200" autocomplete="off" value="${esc(d.title)}">
+<label for="nt${n}">Note</label><textarea id="nt${n}" data-f="text" rows="5" maxlength="20000">${esc(d.text)}</textarea>
+<label for="ng${n}">Tags <span class="n-opt">(at least one)</span></label><div class="tg-field"></div>
+<div class="n-row">${btn("check", note ? "Save changes" : "Save note", 'class="n-main tb" data-nb="save"').replace('type="button"', 'type="submit"')}${cancel ? btn("close", "Cancel", 'class="tb" data-nb="cancel"') : ""}</div><p class="n-msg" role="status" hidden></p></form>`;
   const form = root.firstElementChild, $ = s => form.querySelector(s), say = t => { const m = $(".n-msg"); m.textContent = t; m.hidden = !t; };
   const dirty = () => { d.dirty = d.title !== (note?.title || "") || d.text !== (note?.text || "") || !!d.name.trim(); };
+  const field = tagField(nb, $(".tg-field"), { id: "ng" + n, d, say, changed: () => { dirty(); say(""); } });
   function draw() {
     if (!form.isConnected) return false;
     if (nb.ready) for (const id of d.tags) if (!nb.tag(id) && !d.fresh?.has(id)) d.tags.delete(id);
-    const box = $(".n-pick"), on = document.activeElement?.closest?.("[data-nb=pick]")?.dataset.id;
-    box.innerHTML = nb.tags.map(t => tagButton(t, d.tags.has(t.id), "pick")).join("") || `<span class="n-mut">No tags yet. Type a name below to make your first one.</span>`;
-    if (on) box.querySelector(`[data-id="${CSS.escape(on)}"]`)?.focus();
-  }
-  function addTag() {
-    const name = d.name.trim().replace(/\s+/g, " ");
-    if (!name) { say("Type a name for the tag."); return false; }
-    const old = nb.findTag(name);
-    if (old) d.tags.add(old.id);
-    else {
-      const color = +$(".n-dot input:checked").value, t = nb.saveTag(null, name, color);
-      t.done.catch(e => { d.tags.delete(t.id); say(failed(e)); draw(); });
-      (d.fresh ??= new Set()).add(t.id); d.tags.add(t.id);
-      form.querySelectorAll(".n-dot input")[(color + 1) % COLORS.length].checked = true;
-    }
-    d.name = $("[data-f=name]").value = ""; dirty(); say(""); draw(); return true;
+    field.draw();
   }
   form.addEventListener("input", e => { const f = e.target.dataset.f; if (f) { d[f] = e.target.value; dirty(); say(""); } });
-  form.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.f === "name" && !e.isComposing) { e.preventDefault(); addTag(); } });
-  form.addEventListener("click", e => {
-    const b = e.target.closest("[data-nb]"); if (!b) return;
-    if (b.dataset.nb === "pick") { const id = b.dataset.id; d.tags.has(id) ? d.tags.delete(id) : d.tags.add(id); say(""); draw(); }
-    else if (b.dataset.nb === "addtag") { if (addTag()) $("[data-f=name]").focus(); }
-    else if (b.dataset.nb === "cancel") { nb.drafts.delete(key); onDone(false); }
-  });
+  form.addEventListener("click", e => { if (e.target.closest("[data-nb=cancel]")) { nb.drafts.delete(key); onDone(false); } });
   form.addEventListener("submit", async e => {
     e.preventDefault();
     if (d.saving) return;
     const title = d.title.trim(), text = d.text.trim();
     if (!title && !text) return say("Write something first.");
-    if (d.name.trim()) addTag(); // a name typed but not added is meant for this note
+    if (d.name.trim()) field.take(); // a name typed but not chosen is meant for this note
     const tags = [...d.tags];
     if (!tags.length) return say("Choose or add at least one tag.");
     if (tags.length > MAX_TAGS) return say(`Choose up to ${MAX_TAGS} tags.`);
@@ -114,7 +95,7 @@ export function mountEditor(nb, root, { key, where, note, onDone, cancel }) {
     clearTimeout(slow); d.saving = false; if ($(".n-main")) $(".n-main").disabled = false;
   });
   nb.watch(draw);
-  return { focus: () => $("[data-f=text]").focus() };
+  return { focus: () => { const t = $("[data-f=text]"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); } };
 }
 
 // A list of notes, each edited in place. Rows are kept between redraws, so a change elsewhere doesn't disturb one being edited.
@@ -122,7 +103,7 @@ export function mountList(nb, root, { get, empty, showPlace, mark }) {
   const rows = new Map(); let sure = null;
   function row(n) {
     const p = showPlace && placeOf(n.id), info = p && placeInfo(p.path, p.place);
-    return `${n.title ? `<h3>${esc(n.title)}</h3>` : ""}${n.text ? `<p class="n-text">${linked(n.text)}</p>` : ""}<div class="n-chips">${n.keywords.map(nb.tag).filter(Boolean).sort(byName).map(tagLabel).join("")}</div>${info ? `<p class="n-from">From <a href="${esc(info.href)}">${esc(info.title)}</a></p>` : ""}<div class="n-row"><span class="n-mut">${esc(when(n.updated))}</span><button type="button" class="n-plain" data-nb="edit" data-id="${esc(n.id)}">Edit</button><button type="button" class="n-plain" data-nb="del" data-id="${esc(n.id)}">${sure === n.id ? "Click again to delete" : "Delete"}</button></div>`;
+    return `${n.title ? `<h3>${esc(n.title)}</h3>` : ""}${n.text ? `<p class="n-text">${linked(n.text)}</p>` : ""}<div class="n-chips">${n.keywords.map(nb.tag).filter(Boolean).sort(byName).map(tagLabel).join("")}</div>${info ? `<p class="n-from">From <a href="${esc(info.href)}">${esc(info.title)}</a></p>` : ""}<div class="n-row"><span class="n-mut">${esc(when(n.updated))}</span>${btn("edit", "Edit", `class="n-plain" data-nb="edit" data-id="${esc(n.id)}"`)}${btn("trash", sure === n.id ? "Click again to delete" : "Delete", `class="n-plain" data-nb="del" data-id="${esc(n.id)}"`)}</div>`;
   }
   function draw() {
     if (!root.isConnected) return false;
@@ -162,7 +143,7 @@ export function mountPlace(nb, root, path, place) {
   root.className = "tdp-nb"; root.innerHTML = `<div class="n-list"></div><div class="n-add"></div>`;
   const [list, add] = root.children;
   const button = focus => {
-    add.innerHTML = `<button type="button" class="n-main" data-nb="new">Add a note</button>`;
+    add.innerHTML = btn("plus", "Add a note", 'class="n-main tb" data-nb="new"');
     if (focus) add.firstElementChild.focus();
   };
   const write = focus => { const ed = mountEditor(nb, add, { key, where, cancel: true, onDone: () => button(true) }); if (focus) ed.focus(); };

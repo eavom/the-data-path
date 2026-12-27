@@ -1,19 +1,19 @@
 // The Notes page: every note from every place, and the tags they're filed under.
 import { esc } from "./firebase.js";
 import { loadIndexes } from "./content.js";
-import { PATHS } from "./paths.js";
+import { btn, relabel } from "./icons.js";
 import { placeInfo, placeOf } from "./places.js";
 import { COLORS, colorDots, failed, mountEditor, mountList, tagButton, tagLabel } from "./notebook.js";
 
-export function openNotes(db, nb, root, params) {
+export function openNotes(db, nb, root, params, paths) {
   let filter = new Set(), search = "", editTag = null, sure = null, went = false;
   const wanted = params.get("note");
-  root.innerHTML = `<main class="tdp-main tdp-nb"><h1>Notes</h1><p class="tdp-lead">Everything you've written, here and inside the paths. Other readers can't see your notes.</p>
+  root.innerHTML = `<main class="tdp-main tdp-nb"><h1>Notes</h1><p class="tdp-lead">Everything you've written, here and inside the roadmaps. Other readers can't see your notes.</p>
 <p id="n-load" role="status">Loading your notes…</p><div id="n-body" hidden>
 <section aria-labelledby="n-fh"><h2 id="n-fh">New note</h2><div id="n-new"></div><p id="n-ok" class="n-msg" role="status" hidden></p></section>
-<section aria-labelledby="n-lh"><h2 id="n-lh">All notes</h2><div class="n-row n-tools"><div><label for="n-q">Search</label><input id="n-q" type="search" autocomplete="off"></div><div><label for="n-where">Written in</label><select id="n-where"><option value="">Anywhere</option>${PATHS.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}<option value="none">This page</option></select></div></div>
+<section aria-labelledby="n-lh"><h2 id="n-lh">All notes</h2><div class="n-row n-tools"><div><label for="n-q">Search</label><input id="n-q" type="search" autocomplete="off"></div><div><label for="n-where">Written in</label><select id="n-where"><option value="">Anywhere</option>${paths.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}<option value="none">This page</option></select></div></div>
 <div id="n-filter" class="n-chips" role="group" aria-label="Show only notes with these tags"></div><div id="n-list"></div></section>
-<section aria-labelledby="n-th"><h2 id="n-th">Tags</h2><form id="t-form"><label for="t-name">New tag</label><div class="n-row n-new"><input id="t-name" maxlength="40" autocomplete="off" placeholder="For example, window functions">${colorDots("t-color", 5)}<button type="submit" id="t-add">Add tag</button><button type="button" id="t-cancel" hidden>Cancel</button></div></form>
+<section aria-labelledby="n-th"><h2 id="n-th">Tags</h2><form id="t-form"><label for="t-name">New tag</label><div class="n-row n-new"><input id="t-name" maxlength="40" autocomplete="off" placeholder="For example, window functions">${colorDots("t-color", 5)}${btn("plus", "Add tag", 'class="tb" id="t-add"').replace('type="button"', 'type="submit"')}${btn("close", "Cancel", 'class="tb" id="t-cancel" hidden')}</div></form>
 <p id="t-msg" class="n-msg" role="status" hidden></p><div id="t-list" class="n-chips"></div></section></div></main>`;
   const $ = id => root.querySelector("#" + id), say = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
   const uses = id => nb.notes.filter(n => n.keywords.includes(id));
@@ -35,7 +35,7 @@ export function openNotes(db, nb, root, params) {
     filter = new Set([...filter].filter(id => nb.tag(id) && uses(id).length));
     const a = document.activeElement?.dataset || {}, at = [a.nb, a.id];
     $("n-filter").innerHTML = nb.tags.filter(t => uses(t.id).length).map(t => tagButton(t, filter.has(t.id), "filter")).join("");
-    $("t-list").innerHTML = nb.tags.map(t => `<span class="n-word">${tagLabel(t)}<button type="button" class="n-plain" data-nb="t-edit" data-id="${esc(t.id)}" aria-label="Edit ${esc(t.name)}">Edit</button><button type="button" class="n-plain" data-nb="t-del" data-id="${esc(t.id)}" aria-label="Delete ${esc(t.name)}">${sure === t.id ? "Click again to delete" : "Delete"}</button></span>`).join("") || `<p class="n-mut">No tags yet.</p>`;
+    $("t-list").innerHTML = nb.tags.map(t => `<span class="n-word">${tagLabel(t)}${btn("edit", "Edit", `class="n-plain" data-nb="t-edit" data-id="${esc(t.id)}" aria-label="Edit ${esc(t.name)}"`)}${btn("trash", sure === t.id ? "Click again to delete" : "Delete", `class="n-plain" data-nb="t-del" data-id="${esc(t.id)}" aria-label="Delete ${esc(t.name)}"`)}</span>`).join("") || `<p class="n-mut">No tags yet.</p>`;
     list.draw();
     if (at[0] && ["filter", "t-edit", "t-del"].includes(at[0])) [...root.querySelectorAll(`[data-nb="${at[0]}"]`)].find(b => b.dataset.id === at[1])?.focus();
     // Coming from a search result: go to that note once.
@@ -45,7 +45,7 @@ export function openNotes(db, nb, root, params) {
     editTag = t ? t.id : null; $("t-name").value = t ? t.name : "";
     const dots = [...root.querySelectorAll("[name=t-color]")], now = dots.findIndex(d => d.checked);
     dots[t ? t.color : (now + 1) % COLORS.length].checked = true;
-    $("t-add").textContent = t ? "Save tag" : "Add tag"; $("t-cancel").hidden = !t; say("t-msg", "");
+    relabel($("t-add"), t ? "Save tag" : "Add tag", t ? "check" : "plus"); $("t-cancel").hidden = !t; say("t-msg", "");
   }
   $("t-form").addEventListener("submit", e => {
     e.preventDefault();
@@ -75,5 +75,5 @@ export function openNotes(db, nb, root, params) {
   let started = false;
   nb.watch(() => { if (nb.ready && !started) { started = true; writeNew(); } draw(); });
   // Place names come from the paths themselves; the notes don't wait for them.
-  loadIndexes(db).then(() => list.draw()).catch(() => {});
+  loadIndexes(db, paths).then(() => list.draw()).catch(() => {});
 }

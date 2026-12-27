@@ -21,7 +21,9 @@ export async function toBranch(name) {
   catch (e) { await undo(); throw fail(`Couldn't open "${name}". You're still on ${branch}.`, e); }
   if (name === MAIN || await takeMain(name)) return { branch: name };
   if (existsSync("src/pill.js") && existsSync("tools/branch.mjs")) return { branch: name, note: `"${name}" and main changed the same lines, so you see "${name}" without main's newest changes. Ask Claude to put the two together.` };
-  await undo(); throw fail(`"${name}" and main changed the same lines, so it can't be shown yet. You're still on ${branch}. Ask Claude to put the two together.`);
+  await undo();
+  if (name.startsWith("design-")) throw fail(`"${name}" is a theme now: pick it in Settings. You're still on ${branch}.`);
+  throw fail(`"${name}" and main changed the same lines, so it can't be shown yet. You're still on ${branch}. Ask Claude to put the two together.`);
 }
 
 // A new branch starts from what's here now, and changes that aren't committed move to it.

@@ -2,13 +2,13 @@
 // backed by the signed-in reader's own documents in Firestore.
 import { collection, doc, setDoc, deleteDoc, onSnapshot } from "firebase/firestore";
 
-export function makeStore(db, uid, pathId, { onReady, onError }) {
+export function makeStore(db, uid, pathId, { onReady, onError, onSave }) {
   let edits = 0, savedEdits = 0, inFlight = 0, ready = false;
   const col = collection(db, "users", uid, pathId);
 
   const track = run => {
     const at = edits; inFlight++;
-    return run.then(() => { savedEdits = Math.max(savedEdits, at); }).finally(() => { inFlight--; });
+    return run.then(() => { savedEdits = Math.max(savedEdits, at); onSave?.(); }).finally(() => { inFlight--; });
   };
   const listen = (target, wrap) => (next, fail) => {
     let first = true;

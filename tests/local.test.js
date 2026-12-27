@@ -130,9 +130,11 @@ test("a branch goes into main on this computer, then main goes to Dev, and the s
 
 test("work on main and a branch from GitHub that's older than Local: nothing is lost", async () => {
   // As the design branches are: made before Local, and changed since.
-  const other = join(dir, "other"); git(other, "switch", "-qc", "old-look", "eb6022b"); writeFileSync(join(other, "src/design.css"), '@import "./designs/plain.css";\nh1{letter-spacing:9px!important}\n'); git(other, "commit", "-qam", "Old look"); git(other, "push", "-q", "origin", "old-look"); git(pc, "fetch", "-q");
-  edit("src/site.css", "\nh2{color:red}"); await says("1 change in Local"); await page.waitForSelector('#tdp-branch option[value="old-look"]', { state: "attached" }); await pick("old-look"); await opened("old-look"); await page.waitForFunction(() => getComputedStyle(document.querySelector("h1")).letterSpacing === "9px");
+  const other = join(dir, "other"), made = (name, file, text) => { git(other, "switch", "-qc", name, "eb6022b"); writeFileSync(join(other, file), text); git(other, "add", "-A"); git(other, "commit", "-qm", name); git(other, "push", "-q", "origin", name); };
+  made("old-look", "assets/old.txt", "old\n"); made("design-old", "src/design.css", "h1{letter-spacing:9px}\n"); git(pc, "fetch", "-q");
+  edit("src/site.css", "\nh2{color:red}"); await says("1 change in Local"); await page.waitForSelector('#tdp-branch option[value="old-look"]', { state: "attached" }); await pick("old-look"); await opened("old-look"); assert.equal(readFileSync(join(pc, "assets/old.txt"), "utf8"), "old\n");
   await says("1 change on old-look"); await pick("main"); await opened("main"); await says("1 change in Local"); assert.match(css(), /h2\{color:red\}/);
+  await pick("design-old"); await says("is a theme now"); await press("Close"); await opened("main"); await says("1 change in Local");
 });
 
 test("a branch and main changed the same lines: main stays as it was, and so does the branch", async () => {
@@ -140,4 +142,22 @@ test("a branch and main changed the same lines: main stays as it was, and so doe
   await pick("try-this"); await says("changed the same lines"); await press("Close"); await opened("try-this"); assert.equal(readFileSync(join(pc, "README.md"), "utf8"), "branch\n");
   const main = git(pc, "rev-parse", "main"); await press("Push to main →"); await press("Yes, push to main"); await says("Not in main."); assert.equal(git(pc, "rev-parse", "main"), main);
   assert.equal(readFileSync(join(pc, "README.md"), "utf8"), "branch\n"); await press("Close");
+});
+
+test("Local starts itself again when its own files change", async () => {
+  await pick("main"); await opened("main"); const id = async () => (await (await fetch(home + "local/state")).json()).run, was = await id();
+  appendFileSync(join(pc, "tools/local/server.mjs"), "\n// changed\n");
+  for (let n = 0; n < 40 && (await id().catch(() => was)) === was; n++) await new Promise(r => setTimeout(r, 250));
+  assert.notEqual(await id(), was);
+});
+
+test("issues and backups are files on this computer that git never sees", async () => {
+  const send = (what, body) => fetch(home + "local/" + what, { method: "POST", headers: { origin: home.slice(0, -1), "x-tdp-local": "1" }, body: JSON.stringify(body) });
+  const issue = { n: 4, title: "A: title", kind: "idea", status: "open", sum: "Short", body: "Long\n\n---\n- one", created: 1, updated: 2 };
+  assert.equal((await send("issue", issue)).status, 200);
+  const all = (await (await fetch(home + "local/issues")).json()); assert.deepEqual((all.issues || all).find(i => i.n === 4).title, "A: title");
+  assert.match(readFileSync(join(pc, "content/issues/4.md"), "utf8"), /Long\n\n---\n- one/);
+  assert.equal((await send("issue", { ...issue, n: "../x" })).ok, false);
+  assert.equal((await fetch(home + "local/issue", { method: "POST", body: "{}" })).ok, false);
+  assert.doesNotMatch(git(pc, "status", "--porcelain"), /issues|backups/);
 });

@@ -11,7 +11,7 @@ function cover() {
   const back = document.activeElement, stopped = [...document.body.children].filter(e => !e.inert), el = document.createElement("div");
   for (const e of stopped) e.inert = true;
   el.id = "tdp-up"; el.tabIndex = -1; el.setAttribute("role", "alertdialog"); el.setAttribute("aria-labelledby", "tdp-up-t"); el.setAttribute("aria-describedby", "tdp-up-d");
-  el.innerHTML = '<div><h2 id="tdp-up-t">The Data Path is being upgraded</h2><p id="tdp-up-d">This takes a few seconds. Your progress is saved, and a note you\'re writing will still be here.</p><progress aria-label="Upgrading"></progress></div>';
+  el.innerHTML = '<div><h2 id="tdp-up-t">DataStreak is being upgraded</h2><p id="tdp-up-d">This takes a few seconds. Your progress is saved, and a note you\'re writing will still be here.</p><progress aria-label="Upgrading"></progress></div>';
   document.body.append(el); el.focus();
   return () => { el.remove(); for (const e of stopped) e.inert = false; back?.focus?.({ preventScroll: true }); };
 }

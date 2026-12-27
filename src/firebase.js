@@ -41,4 +41,4 @@ export function signInError(e) {
   }
 }
 
-export const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export { esc } from "./text.js";

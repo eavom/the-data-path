@@ -3,13 +3,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { themes } from "./build.mjs";
 import { pressed, read } from "./live.mjs";
 
 const KEEP = 10, MAIN = "main";
-export const FILES = { "app.js": "build/app.js", "publish.js": "build/publish.js", "site.css": "build/site.css", "paths/beginner.enc": "paths/beginner.enc", "paths/roadmap.enc": "paths/roadmap.enc" };
+export const files = () => ({ "app.js": "build/app.js", "publish.js": "build/publish.js", "site.css": "build/site.css", ...Object.fromEntries(themes().map(t => [`themes/${t}.css`, `build/themes/${t}.css`])), "paths/beginner.enc": "paths/beginner.enc", "paths/roadmap.enc": "paths/roadmap.enc" });
 export function releaseId() {
   const h = createHash("sha256");
-  for (const [name, from] of Object.entries(FILES)) h.update(name + "\0").update(readFileSync(from));
+  for (const [name, from] of Object.entries(files())) h.update(name + "\0").update(readFileSync(from));
   return h.digest("hex").slice(0, 10);
 }
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -25,8 +26,8 @@ if (process.argv[1]?.endsWith("release.mjs")) {
   const exists = git("ls-remote", "--heads", "origin").split("\n").map(l => l.split("refs/heads/")[1]);
   const dev = read("dev.json"), dir = `releases/${id}/`;
   if (dev?.id === id) { console.log(`Dev already has ${id}`); process.exit(); }
-  mkdirSync(dir + "paths", { recursive: true });
-  for (const [name, from] of Object.entries(FILES)) copyFileSync(from, dir + name);
+  for (const sub of ["paths", "themes"]) mkdirSync(dir + sub, { recursive: true });
+  for (const [name, from] of Object.entries(files())) copyFileSync(from, dir + name);
   const next = withRelease(dev, id, Date.now(), exists);
   writeFileSync("dev.json", JSON.stringify(next) + "\n");
   // Old releases go, but never one that a branch or Live uses.

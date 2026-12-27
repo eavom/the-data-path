@@ -1,0 +1,38 @@
+/* The design system: what a theme can set. Every shared page and button is drawn from these, so a theme that sets them has dressed the whole site.
+   --t-head and --t-txt: fonts. --t-bg, --t-soft, --t-ink, --t-mut, --t-line: page, quiet surface, words, quieter words, lines.
+   --t-acc and --t-on: the main button and the words on it. --t-foc: focus. --t-r: corners. --t-hot: the streak. --nav-bg: under the menu on small screens. */
+:root{color-scheme:light dark;--t-head:"Fira Code",ui-monospace,monospace;--t-txt:Inter,system-ui,sans-serif;
+ --t-bg:light-dark(#fff,#101215);--t-ink:light-dark(#111,#eceef0);--t-mut:light-dark(#5b6168,#a3a9b0);--t-line:light-dark(#d9dce0,#2a2e35);
+ --t-soft:var(--soft,light-dark(#f3f5f7,#191d22));--t-acc:var(--t-ink);--t-on:var(--t-bg);--t-foc:var(--foc,#1C64D9);--t-r:8px;--t-hot:light-dark(#d14a00,#ff9a57)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+.ic{flex:none}
+/* One button for the whole site: icon on the left, words on the right. .main is the one thing to do here. */
+html .tb.tb,html #site .tb.tb{display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:42px;padding:8px 16px;border:1px solid var(--t-line);border-radius:var(--t-r);background:var(--t-bg);color:var(--t-ink);font:600 15px/1.2 var(--t-txt);text-decoration:none;text-align:left;cursor:pointer}
+html .tb.tb:hover{border-color:var(--t-mut)}
+html .tb.tb:is(.main,.n-main),html #site .tb.tb:is(.main,.n-main){background:var(--t-acc);border-color:var(--t-acc);color:var(--t-on)}
+html .tb.tb:is(.main,.n-main):hover{filter:brightness(1.12)}
+html #site .tb.tb.big{min-height:52px;padding:12px 26px;font-size:17px}
+html #site .tb.tb.danger{color:light-dark(#b3261e,#ff9c93);border-color:currentColor}
+html .tb.tb[hidden]{display:none}
+html .tb.tb:disabled{opacity:.55;cursor:default}
+html #site .tb.tb[aria-pressed=true]{background:var(--t-ink);color:var(--t-bg);border-color:var(--t-ink)}
+.tb:focus-visible,#tdp-path :is(button,a):focus-visible,dialog :is(button,input,textarea):focus-visible{outline:3px solid var(--t-foc);outline-offset:2px}
+/* The menu: a row where there's room, else behind one button. */
+.x-nav{position:relative;margin-left:auto;display:flex;align-items:center;gap:8px}
+/* What the reader has earned, on every page. */
+html .x-nav .x-bytes{display:inline-flex;align-items:center;gap:7px;padding:7px 13px 7px 9px;border-radius:99px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);color:inherit;background:none;font:600 15px/1.2 var(--t-txt);text-decoration:none;white-space:nowrap}html .x-nav .x-bytes:hover{border-color:currentColor}
+.x-bytes.up{animation:bytes-up .5s ease-out}@keyframes bytes-up{40%{scale:1.12}}@media(prefers-reduced-motion:reduce){.x-bytes.up{animation:none}}
+.x-list{display:flex;gap:2px}
+.x-list a{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:var(--t-r);color:inherit;font-weight:600;font-size:15px;line-height:1.3;text-decoration:none;white-space:nowrap}
+html #site .x-nav .tb.x-menu{display:none;background:transparent;color:inherit;border-color:color-mix(in srgb,currentColor 35%,transparent)}
+@media(max-width:1120px){
+ .x-nav .x-bytes{order:-1}
+ html #site .x-nav .tb.x-menu{display:inline-flex}
+ html .x-nav .x-list{display:none;position:absolute;z-index:16;right:0;top:calc(100% + 8px);width:230px;gap:2px;padding:8px;border-radius:12px;background:var(--nav-bg,var(--t-bg));border:1px solid color-mix(in srgb,currentColor 25%,transparent);box-shadow:0 12px 34px #0004}
+ html .x-nav.open .x-list{display:grid}
+ html .x-nav .x-list a{padding:12px;margin:0}
+}
+@media(max-width:560px){html .x-nav .x-bytes{border:0;padding:6px 0;gap:5px}html #site .x-nav .tb.x-menu{padding:8px 10px;gap:6px}.x-nav{gap:8px}}
+@media(max-width:375px){html .x-nav .x-bytes .ic{width:20px}html #site .x-nav .tb.x-menu .ic{display:none}}
+html .x-status{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:16px;margin-top:36px}
+.x-status a{display:inline-flex;align-items:center;gap:7px;padding:6px 0;color:inherit;font-weight:600;text-decoration:none}.x-status a:hover span{text-decoration:underline;text-underline-offset:4px}

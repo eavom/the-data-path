@@ -4,7 +4,7 @@
   const root = new URL(".", document.currentScript.src).href, dev = "https://eavom.github.io/the-data-path/dev/", NEW = "\n"; // no branch can be called that
   const add = (tag, props) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), props); e.onload = ok; e.onerror = no; document.head.append(e); });
   const state = async () => (await fetch(root + "local/state", { cache: "no-store" })).json();
-  let id = "", touched = false, pill, now = "main";
+  let id = "", gone = 0, touched = false, pill, now = "main";
   for (const e of ["keydown", "input"]) addEventListener(e, x => { if (!x.target.closest?.(".tdp-pin")) touched = true; }, { capture: true, passive: true });
 
   const show = (...a) => pill.show(...a), look = () => check().catch(() => {});
@@ -14,6 +14,7 @@
   async function send(what, label) {
     pill.busy = true; pill.open(true); show(label, "", "Starting…");
     const watch = setInterval(async () => { const s = await state().catch(() => null); if (s?.pushing) show(label, "", s.pushing); }, 700);
+    for (let i = 0; i < 20 && !await state().catch(() => null); i++) await new Promise(ok => setTimeout(ok, 500)); // it may just be starting again
     try { const r = await fetch(root + "local/" + what, { method: "POST", headers: { "x-tdp-local": "1" } }); return { ok: r.ok, ...await r.json() }; }
     catch { return { ok: false, message: "Local stopped answering. Look at its window." }; }
     finally { clearInterval(watch); }
@@ -62,7 +63,7 @@
 
   async function check() {
     if (pill.busy) return;
-    let s; try { s = await state(); } catch { return show("stopped", "bad", "Local has stopped. Start it again on this computer, then reload this page."); }
+    let s; try { s = await state(); gone = 0; } catch { if (++gone < 4) return; return show("stopped", "bad", "Local has stopped. Start it again on this computer, then reload this page."); }
     if (pill.busy) return;
     if (s.pushing) return show("working…", "", s.pushing);
     if (s.branches) { now = s.branch; pill.branches(s.branches, now, Object.assign(document.createElement("option"), { value: NEW, textContent: "New branch…" })); }
@@ -82,9 +83,12 @@
     show("starting…", "", "Starting…");
     new MutationObserver(() => { if (!document.title.startsWith("Local · ")) document.title = "Local · " + document.title; }).observe(document.querySelector("title"), { childList: true });
     document.title = document.title;
-    ({ id } = await state());
+    const first = await state();
+    // A window from before Local could renew itself doesn't know the newest files.
+    if (first.v !== 2) { show("start it once more", "bad", "Local can now update itself, but it has to be started one last time: close its window and open start-local.cmd again."); document.querySelector("#site").innerHTML = '<p style="margin:12vh auto;padding:0 24px;max-width:34em;font:20px/1.5 system-ui,sans-serif">There\'s a new version of Local. Close its window and open <b>start-local.cmd</b> again. This is the last time: from now on it updates itself.</p>'; setInterval(async () => { if ((await state().catch(() => null))?.v === 2) location.reload(); }, 2000); return; }
+    ({ id } = first);
     const base = root + "releases/" + id + "/", never = Number.MAX_SAFE_INTEGER; // Go Live doesn't reload Local
-    window.TDP_BOOT = { env: "live", root, base, id, at: never, current: async () => null, remember() {} };
+    window.TDP_BOOT = { env: "live", local: true, root, base, id, at: never, current: async () => null, remember() {} };
     await add("link", { rel: "stylesheet", href: base + "site.css" });
     await add("script", { src: base + "app.js" });
     look(); setInterval(() => { if (!document.hidden) look(); }, 2000);

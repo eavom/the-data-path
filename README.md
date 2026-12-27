@@ -1,6 +1,8 @@
-# The Data Path
+# DataStreak
 
-Study paths for data engineers, on GitHub Pages. Readers sign in with GitHub, and each person's progress and notes are saved to their own account.
+Roadmaps for data engineers, on GitHub Pages. (The address and the repository are still called the-data-path.) Readers sign in with GitHub, and each person's progress and notes are saved to their own account.
+
+[docs/MAP.md](docs/MAP.md) says where everything is.
 
 - **Site:** static files on GitHub Pages. `src/` is the source. `boot.js` starts the site from one release in `releases/`.
 - **Sign-in and storage:** Firebase Authentication (GitHub) and Cloud Firestore, on the free Spark plan.
@@ -29,7 +31,7 @@ A change to `firestore.rules` on `main` is published to Firebase by GitHub Actio
 
 ## Test
 
-`npm install`, `npx playwright install chromium`, then `npm test`. It needs Java and runs the rules and the site against local Firebase emulators. The tests that open the real paths only run when `content/` holds them. GitHub's own sign-in window can't run against the emulators, so check that part on the live site.
+`npm install`, `npx playwright install chromium`, then `npm test`. `npm run check` is the quick one, without a browser. The full one needs Java and runs the rules and the site against local Firebase emulators. The tests that open the real paths only run when `content/` holds them. GitHub's own sign-in window can't run against the emulators, so check that part on the live site.
 
 ## Local
 
@@ -38,12 +40,15 @@ Local runs the site on your own computer, before anything goes to GitHub. It nee
 - **Start it:** double-click `start-local.cmd` on Windows, or run `npm ci --omit=dev` once and then `npm start`. It opens `http://localhost:5317`. Close its window to stop it.
 - **Change something:** save a file in `src/` or `content/`, and the open page loads the new version. Nothing is committed or pushed. The green pill at the bottom right counts the changed files.
 - **Branches:** press the pill and pick one, or make a new one. Work stays on the branch it was made on: it's committed there, on this computer, when another is picked. An older branch gets `main`'s newest changes when it's opened. A new branch takes along what isn't committed yet.
+- **Local itself:** when the code under `tools/` changes, Local starts itself again. You never have to restart it.
+- **Issues:** the owner's backlog, at `?p=issues`, is also kept as files in `content/issues/`, one per number. They never go into git. Editing a file there changes the issue.
+- **Backups:** once a day, the owner's own data is saved in `content/backups/`. Restore one in Settings.
 - **On `main`, Push to Dev:** it lists the files, asks once, then commits them, takes in what's new on GitHub, makes the release and pushes it. `npm run to-dev` does the same. If any of it fails, nothing changes on Dev and your changes are still there.
 - **On any other branch, Push to main:** it puts the branch into `main` on this computer. Nothing goes to GitHub. Open `main` to push it to Dev.
 - **Same account and data:** you sign in with GitHub as usual. Progress and notes are the ones Dev and Live use.
 - **Only your computer can open it**, and it can't go live. Live still comes from Dev.
 
-`tools/local.mjs` is the server, `tools/git.mjs`, `branch.mjs` and `to-dev.mjs` do the git work, and `tools/local/` adds the pill, which is Dev's own (`src/pill.js`). The rest of the site doesn't know about Local.
+`tools/local/server.mjs` is the server, `tools/local.mjs` keeps it running, `tools/git.mjs`, `branch.mjs` and `to-dev.mjs` do the git work, and `tools/local/` adds the pill, which is Dev's own (`src/pill.js`). The rest of the site doesn't know about Local.
 
 ## Dev and Live
 
@@ -53,7 +58,7 @@ Both are served from this repository and share sign-in, progress and notes. `/` 
 - **Only `main` goes to Dev, and only `main` goes Live.** `npm run release`, `to-dev` and `go-live` refuse any other branch.
 - **Branches:** the owner picks a branch in Dev's pill, or opens `/dev/?branch=name`. Only branches released before this rule are there, as they were then. Dev offers **Push to main** on them: it asks GitHub for a one-time key, then creates the ref `merge-into-main/<branch>`, and `.github/workflows/merge-branch.yml` merges the branch, builds `main`'s release and puts it on Dev. Live doesn't change. A deleted branch leaves the list at the next release.
 - **Go live:** only from `main`. The owner presses Go Live in Dev, which writes the release's id to `site/live` in Firestore. Or run `npm run go-live`, then commit and push `live.json`. The later of the two counts. `npm run go-live -- <id>` puts an older release back.
-- **Designs:** `src/design.js` and `src/design.css` each name one file in `src/designs/`, which has the header, the home page, the sign-in page and the look of everything else. A design branch changes only those two lines and adds its own files.
+- **Themes:** every reader picks one in Settings. They're in `src/themes/`, and all of them are in every release.
 - **While Live changes:** open pages fetch the new files, cover themselves with a notice, let saves finish, keep unfinished work and reload. If any of that fails, the page is given back and tries again later.
 - **Shared data:** Live keeps reading what Dev writes, so a change in Dev must not rename, move or reshape saved data in a way Live's release can't read. `firestore.rules` is shared too.
 - **Files outside releases:** `index.html`, `dev/index.html`, `publish.html`, `boot.js` and `config.js` are used by Live directly. Changing them changes Live as soon as they're pushed.

@@ -9,9 +9,9 @@ import { chromium } from "playwright";
 import { lock } from "../tools/lock.mjs";
 import { releaseId, withRelease } from "../tools/release.mjs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, deleteDoc, collection, getDocs } from "firebase/firestore";
 
-const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp" };
 const real = existsSync("content/roadmap.html");
 let env, server, base, browser, locked, files = {}; // files: what a newer deploy would hold, as { file: text }
 const CUR = JSON.parse(readFileSync("dev.json", "utf8")).id;
@@ -54,6 +54,12 @@ async function signIn(p, name, id) {
   await p.waitForSelector("#tdp-signin"); await person(p, name, id);
   await p.click("#tdp-signin"); await p.waitForSelector(".tdp-bar");
 }
+// Signed in, and past the Enroll page of both roadmaps.
+async function reader(p, name, id) {
+  await signIn(p, name, id); const uid = await uidOf(p);
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "users", uid, "me", "enrolled"), { beginner: 1, roadmap: 1 }));
+  if (process.env.OLD_RULES) await p.evaluate(uid => localStorage.setItem("tdp-my:" + uid, JSON.stringify({ enrolled: { beginner: 1, roadmap: 1 } })), uid);
+}
 const ticked = () => { const k = Object.keys(localStorage).find(k => k.startsWith("tdp-roadmap")); return k ? Object.keys(JSON.parse(localStorage[k]).done).length : 0; };
 const progressDocs = async () => { let out; await env.withSecurityRulesDisabled(async c => { const { collectionGroup, getDocs } = await import("firebase/firestore"); out = (await getDocs(collectionGroup(c.firestore(), "roadmap"))).docs.map(d => [d.ref.path, d.data()]); }); return out; };
 
@@ -66,7 +72,7 @@ test("nothing of a path is served before sign-in", async () => {
 });
 
 test("two readers on one browser keep separate progress, and it follows them to a new browser", { skip: !real }, async () => {
-  const p = await open(); await p.goto(base); await signIn(p, "ann");
+  const p = await open(); await p.goto(base); await reader(p, "ann");
   await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   await p.locator("[data-done]").first().click();
   for (let i = 0; i < 40 && !(await progressDocs()).length; i++) await p.waitForTimeout(100);
@@ -76,20 +82,20 @@ test("two readers on one browser keep separate progress, and it follows them to 
 
   await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin");
   assert.equal(await p.evaluate(() => Object.keys(localStorage).filter(k => /^tdp-(roadmap|beginner)/.test(k)).length), 0);
-  await signIn(p, "bob"); await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
+  await reader(p, "bob"); await p.goto(base + "?p=roadmap"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   assert.equal(await p.evaluate(ticked), 0);
   assert.deepEqual(p.errs, []);
 
-  const q = await open(360); await q.goto(base); await signIn(q, "ann"); await q.goto(base + "?p=roadmap");
+  const q = await open(360); await q.goto(base); await reader(q, "ann"); await q.goto(base + "?p=roadmap");
   await q.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   assert.equal(await q.evaluate(ticked), 1);
   assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone");
-  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-acct"); await p.screenshot({ path: process.env.SHOTS + "/home.png" }); await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
+  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-bar"); await p.screenshot({ path: process.env.SHOTS + "/home.png" }); await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
   await p.context().close(); await q.context().close();
 });
 
 test("a beginner step is saved to the account", { skip: !real }, async () => {
-  const p = await open(); await p.goto(base); await signIn(p, "cat"); await p.goto(base + "?p=beginner#story");
+  const p = await open(); await p.goto(base); await reader(p, "cat"); await p.goto(base + "?p=beginner#story");
   await p.waitForSelector("[data-story]"); await p.locator("[data-story]").first().fill("my story");
   await p.waitForFunction(() => /Saved to your account/.test(document.querySelector("#sync").textContent));
   await p.waitForTimeout(1200); await p.evaluate(() => localStorage.removeItem(Object.keys(localStorage).find(k => k.startsWith("tdp-beginner"))));
@@ -104,7 +110,7 @@ test("a reader can delete everything", async () => {
     const uid = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
     await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: {}, mark: "dan" });
   });
-  await p.goto(base); await p.click(".tdp-acct summary"); await person(p, "dan");
+  await p.goto(base + "?p=settings"); await p.click(".tdp-acct summary"); await person(p, "dan");
   await p.click("#tdp-del"); await p.click("#tdp-del"); await p.waitForSelector("#tdp-signin");
   assert.equal((await progressDocs()).filter(d => d[1].mark === "dan").length, 0);
   await p.context().close();
@@ -112,12 +118,12 @@ test("a reader can delete everything", async () => {
 
 test("only the owner can set up publishing, and files locked with that key open", async () => {
   await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "content/key")); });
-  const p = await open(); await p.goto(base); await signIn(p, "gil"); await p.goto(base + "publish.html");
+  const p = await open(); await p.goto(base); await reader(p, "gil"); await p.goto(base + "publish.html");
   await p.click("#go"); await p.waitForFunction(() => /Firebase refused/.test(document.querySelector("#m").textContent));
   await p.goto(base + "?p=roadmap"); await p.waitForFunction(() => /hasn't been published/.test(document.querySelector("#tdp-wait")?.textContent));
   await p.context().close();
 
-  const q = await open(); await q.goto(base); await signIn(q, "owner", "23267418"); await q.goto(base + "publish.html");
+  const q = await open(); await q.goto(base); await reader(q, "owner", "23267418"); await q.goto(base + "publish.html");
   const key = async () => { let d; await env.withSecurityRulesDisabled(async c => { d = (await getDoc(doc(c.firestore(), "public/key"))).data().jwk; }); return d; };
   const go = async () => { await q.click("#go"); await q.waitForFunction(() => /is set up/.test(document.querySelector("#m").textContent)); };
   await go(); const first = await key();
@@ -127,12 +133,15 @@ test("only the owner can set up publishing, and files locked with that key open"
   assert.deepEqual(q.errs, []); await q.context().close();
 });
 
-const uidOf = p => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
+function uidOf(p) { return p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]); }
 const stored = async (uid, col) => { let out; await env.withSecurityRulesDisabled(async c => { const { getDocs, collection } = await import("firebase/firestore"); out = (await getDocs(collection(c.firestore(), "users", uid, col))).docs.map(d => ({ ...d.data(), id: d.id })); }); return out; };
 const shot = async (p, name, opts) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, ...opts }); };
 // A design may keep a button in a menu.
 const tap = async (p, sel) => { await p.waitForSelector(sel, { state: "attached" }); await p.evaluate(s => { const d = document.querySelector(s).closest("details"); if (d) d.open = true; }, sel); await p.click(sel); };
 const fits = async p => { await p.setViewportSize({ width: 360, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone"); };
+
+// Types a tag's name in a note's tag box and takes it: an existing one, or a new one.
+const tag = async (box, name) => { await box.locator("[data-f=name]").fill(name); await box.page().waitForTimeout(50); await box.locator("[data-f=name]").press("Enter"); await box.locator(`.tg-on .n-chip:has-text("${name}")`).waitFor(); };
 
 test("the Notes page files notes under coloured tags", async () => {
   const p = await open(); await p.goto(base + "?p=notes"); await signIn(p, "eve");
@@ -141,7 +150,7 @@ test("the Notes page files notes under coloured tags", async () => {
   await addTag("SQL", 5); await addTag("Spark", 1);
   await p.fill("#t-name", "sql"); await p.click("#t-add"); assert.match(await p.textContent("#t-msg"), /already have the tag "SQL"/);
   await p.fill("#t-name", "");
-  const f = s => p.locator("#n-new " + s), pick = n => f(`[data-nb=pick]:has-text("${n}")`).click();
+  const f = s => p.locator("#n-new " + s), pick = n => tag(p.locator("#n-new"), n);
 
   await f("[data-f=text]").fill("<b>ROW_NUMBER</b> has no ties, see https://www.notion.so/x."); await f("[data-f=title]").fill("Window functions");
   await f("[type=submit]").click(); assert.match(await f(".n-msg").textContent(), /at least one tag/); assert.equal(await p.locator("#n-list .n-note").count(), 0);
@@ -159,7 +168,7 @@ test("the Notes page files notes under coloured tags", async () => {
 
   await p.click('[aria-label="Delete Spark"]'); assert.match(await p.textContent("#t-msg"), /only tag on one note/);
   const row = p.locator(".n-note", { hasText: "Shuffle moves" }); await row.locator("[data-nb=edit]").click();
-  await p.click('.n-note form [data-nb=pick]:has-text("SQL")'); await p.click(".n-note form [type=submit]"); await p.waitForFunction(() => !document.querySelector(".n-note form"));
+  await tag(p.locator(".n-note form"), "SQL"); await p.click(".n-note form [type=submit]"); await p.waitForFunction(() => !document.querySelector(".n-note form"));
   await p.click('[aria-label="Delete Spark"]'); await p.click('[aria-label="Delete Spark"]');
   await p.waitForFunction(() => document.querySelectorAll("#t-list .n-word").length === 1);
   assert.equal(await p.locator('.n-note .n-chip:text-is("SQL")').count(), 2);
@@ -170,26 +179,26 @@ test("the Notes page files notes under coloured tags", async () => {
 });
 
 test("notes are taken inside steps, sessions and projects, and stay linked to them", { skip: !real }, async () => {
-  const p = await open(); await p.goto(base); await signIn(p, "hal"); const uid = await uidOf(p);
+  const p = await open(); await p.goto(base); await reader(p, "hal"); const uid = await uidOf(p);
   await p.goto(base + "?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
   assert.equal(await p.textContent("#tdp-pill"), "Add a note"); await p.click("#tdp-pill");
   const d = s => p.locator("#tdp-drawer " + s);
   // A tag typed while writing is made and used on saving.
   await d("[data-f=text]").fill("SELECT picks columns"); await d("[data-f=name]").fill("SQL"); await d("[type=submit]").click();
   await p.waitForSelector('#tdp-drawer .n-note .n-chip:has(svg):text-is("SQL")');
-  await d("[data-nb=new]").click(); await d("[data-f=text]").fill("Second note"); await d("[data-nb=pick]").click(); await d("[data-f=name]").fill("Basics"); await d("[data-nb=addtag]").click(); await d("[type=submit]").click();
+  await d("[data-nb=new]").click(); await d("[data-f=text]").fill("Second note"); await tag(p.locator("#tdp-drawer"), "SQL"); await tag(p.locator("#tdp-drawer"), "Basics"); await d("[type=submit]").click();
   await p.waitForFunction(() => document.querySelectorAll("#tdp-drawer .n-note").length === 2);
   await shot(p, "step-notes"); await fits(p); await shot(p, "step-notes-phone"); await p.setViewportSize({ width: 1200, height: 850 });
   // Another step has its own notes, and an unfinished one is still there on coming back.
   await p.evaluate(() => { location.hash = "step-where"; }); await p.waitForFunction(() => !document.querySelector("#tdp-drawer .n-note"));
   await d("[data-f=text]").fill("half written"); await p.evaluate(() => { location.hash = "project-p1"; }); await p.waitForFunction(() => /project|Day/i.test(document.querySelector(".d-where").textContent) && !document.querySelector("#tdp-drawer textarea").value);
-  await d("[data-f=text]").fill("Project idea"); await d('[data-nb=pick]:has-text("SQL")').click(); await d("[type=submit]").click(); await p.waitForSelector('#tdp-drawer .n-note:has-text("Project idea")');
+  await d("[data-f=text]").fill("Project idea"); await tag(p.locator("#tdp-drawer"), "SQL"); await d("[type=submit]").click(); await p.waitForSelector('#tdp-drawer .n-note:has-text("Project idea")');
   await p.evaluate(() => { location.hash = "step-where"; }); await p.waitForFunction(() => document.querySelector("#tdp-drawer textarea")?.value === "half written");
   await d("[data-nb=cancel]").click(); await d(".d-close").click();
 
   await p.goto(base + "?p=roadmap#week-1"); await p.waitForSelector("#tdp-path:not([hidden]) #view [data-open=w1d1]");
-  await p.click('#view button[data-open="w1d1"]'); await p.fill("#nbx [data-f=text]", "Session note"); await p.click('#nbx [data-nb=pick]:has-text("Basics")'); await p.click("#nbx [type=submit]");
-  await p.waitForSelector("#nbx .n-note"); await shot(p, "session-notes"); await p.click("#nclose"); assert.equal(await p.textContent('#view button[data-open="w1d1"]'), "Notes (1)");
+  await p.click('#view button[data-open="w1d1"]'); await p.fill("#nbx [data-f=text]", "Session note"); await tag(p.locator("#nbx"), "Basics"); await p.click("#nbx [type=submit]");
+  await p.waitForSelector("#nbx .n-note"); await shot(p, "session-notes"); await p.click("#nclose"); assert.match(await p.textContent('#view button[data-open="w1d1"]'), /Notes \(1\)/);
   await p.click("#tdp-pill"); assert.match(await d(".d-where").textContent(), /Week 1/); await d(".d-close").click();
   await p.evaluate(() => { location.hash = "projects"; }); await p.locator('button[data-open^="p_"]').first().click(); await p.waitForSelector("#nbx textarea"); await p.click("#nclose");
 
@@ -201,7 +210,7 @@ test("notes are taken inside steps, sessions and projects, and stay linked to th
 });
 
 test("notes from the old untagged boxes move over once, with nothing lost", { skip: !real }, async () => {
-  const p = await open(); await p.goto(base); await signIn(p, "ivy"); const uid = await uidOf(p);
+  const p = await open(); await p.goto(base); await reader(p, "ivy"); const uid = await uidOf(p);
   await env.withSecurityRulesDisabled(async c => {
     await setDoc(doc(c.firestore(), "users", uid, "roadmap", "n_w1d1"), { t: "x".repeat(25000), l: "https://www.notion.so/y", u: "2026-12-20T10:00:00.000Z" });
     await setDoc(doc(c.firestore(), "users", uid, "beginner", "path2"), { done: { job: 1 }, note: { 3: "joins were hard" } });
@@ -216,7 +225,7 @@ test("notes from the old untagged boxes move over once, with nothing lost", { sk
 });
 
 test("search finds paths and notes, and opens the exact place", { skip: !real }, async () => {
-  const p = await open(); await p.goto(base); await signIn(p, "fay");
+  const p = await open(); await p.goto(base); await reader(p, "fay");
   const uid = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
   await env.withSecurityRulesDisabled(async c => {
     const put = (path, d) => setDoc(doc(c.firestore(), "users/" + uid + "/" + path), d);
@@ -227,7 +236,7 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
   await p.goto(base + "?p=search#adv=1"); await p.waitForSelector("#s-more:not([hidden])");
   await p.goto(base); await p.click('.tdp-bar a:has-text("Search")'); await p.waitForFunction(() => /Type a word/.test(document.querySelector("#s-msg")?.textContent));
   assert.ok(await p.locator("#s-more").isHidden());
-  const search = async q => { await p.fill("#s-q", q); await p.click('#s-form button:text-is("Search")'); };
+  const search = async q => { await p.fill("#s-q", q); await p.click('#s-form [type=submit]'); };
   const titles = () => p.locator(".s-hit h2").allTextContents();
 
   await search("broadcast"); assert.ok((await titles()).includes("Broadcast rule"));
@@ -250,6 +259,100 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
   assert.deepEqual(p.errs, []); await p.context().close();
 });
 
+test("enrolling starts a roadmap; finishing a part earns Bytes and a streak, and the Learning Board shows both", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "lea"); await p.goto(base + "?p=roadmap");
+  await p.waitForSelector("#enroll"); assert.equal(await p.locator("#tdp-path").count(), 0); await fits(p); await shot(p, "enroll-phone"); await p.setViewportSize({ width: 1200, height: 850 }); await shot(p, "enroll");
+  await p.click("#enroll"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]"); await p.locator("[data-done]").first().click();
+  await p.waitForSelector('#earned:has-text("+16 Bytes")'); await p.waitForFunction(() => document.querySelector(".x-bytes b").textContent === "16 Bytes"); await p.waitForFunction(() => !/\b0 day streak/.test(document.querySelector('#tdp-path').textContent)); await shot(p, "earned");
+  await p.waitForTimeout(1200);
+  await p.goto(base + "?p=board"); await p.waitForSelector(".l-streak"); assert.equal(await p.textContent(".l-streak .l-big b"), "1"); assert.equal(await p.textContent(".l-bytes .l-big b"), "16");
+  assert.equal(await p.locator(".l-one").count(), 1); assert.equal(await p.locator(".l-off").count(), 1);
+  // Another browser has it all, the enrolment too.
+  const q = await open(); await q.goto(base); await signIn(q, "lea"); await q.goto(base + "?p=board"); await q.waitForFunction(() => document.querySelector(".l-streak .l-big b")?.textContent === "1" && document.querySelectorAll(".l-one").length === 1);
+  assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
+});
+
+test("everyone is ranked by Bytes under a username of their own, or masked", { skip: !real }, async () => {
+  const board = async p => { await p.goto(base + "?p=board"); await p.waitForSelector(".l-rank .l-big"); }, save = async (p, name) => { await p.goto(base + "?p=settings"); await p.fill("#u-name", name); await p.click(".u-me [type=submit]"); };
+  const said = (p, t) => p.waitForFunction(t => document.querySelector("#u-msg")?.textContent.includes(t), t);
+  const p = await open(); await p.goto(base); await signIn(p, "rio"); await p.waitForSelector(".x-bytes"); assert.equal(await p.textContent(".x-bytes b"), "0 Bytes");
+  await p.goto(base + "?p=roadmap"); await p.click("#enroll"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]"); await p.locator("[data-done]").first().click(); await p.waitForSelector("#earned"); await p.waitForTimeout(1200);
+  await board(p); assert.equal(await p.locator(".l-rank li").count(), +(await p.textContent(".l-rank .l-big")).match(/of (\d+)/)[1]); assert.match(await p.textContent(".l-rank .me span"), /^[A-Za-z0-9]{12,15} You$/);
+  await save(p, "no spaces"); await said(p, "without spaces"); await save(p, "Rio1"); await said(p, "You're Rio1 now"); await fits(p); await p.click("[data-shuffle]"); await p.locator("[data-av]").nth(3).click(); await shot(p, "username");
+  const q = await open(); await q.goto(base); await signIn(q, "sam"); await q.waitForSelector(".x-bytes"); await save(q, "rio1"); await said(q, "already has that one"); await save(q, "Sam1"); await said(q, "You're Sam1 now");
+  await board(q); const mine = +(await q.textContent(".l-rank .l-big b")); assert.ok(mine > 1); await q.click('.l-rank a:has-text("Rio1")'); await q.waitForSelector(".r-who"); assert.match(await q.textContent(".r-who"), /Rio1.*16 Bytes/s); await shot(q, "reader");
+  // Anonymous: the name is gone from the page and from the data, and nobody else can take it meanwhile.
+  await p.goto(base + "?p=settings"); await p.click("#u-anon"); await said(p, "anonymous now"); await p.waitForTimeout(800);
+  await board(p); assert.match(await p.textContent(".l-rank .me"), /Rio1 You, anonymous to others/);
+  await board(q); assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator('.l-rank [aria-label="Anonymous reader"]').count() >= 1); await shot(q, "ranking");
+  let lines; await env.withSecurityRulesDisabled(async c => { lines = (await getDocs(collection(c.firestore(), "ranking"))).docs.map(d => d.id + JSON.stringify(d.data())).join(); }); assert.ok(!/rio1/i.test(lines) && !lines.includes(await uidOf(p)));
+  await save(q, "RIO1"); await said(q, "already has that one");
+  assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
+});
+
+test("DataStreak lays a roadmap out in sections, and its buttons still work there", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "uma"); await p.waitForSelector(".x-bytes"); await p.goto(base + "?p=beginner"); await p.click("#enroll"); await p.setViewportSize({ width: 1300, height: 900 }); await p.waitForSelector(".ds-rail #tabs");
+  await p.evaluate(() => { location.hash = "step-select"; }); await p.waitForSelector(".ds-work #code"); assert.ok(await p.locator(".ds-sec").count() >= 4); assert.ok(await p.locator(".ds-day [aria-current=step]").count() === 1);
+  await p.locator('[data-act="chk"]').first().click(); await p.waitForFunction(() => document.querySelector("#c0").textContent.trim()); await p.click("[data-act=fin]").catch(() => {});
+  await p.evaluate(() => { location.hash = "story"; }); await p.locator(".ds-q textarea").first().fill("I moved the nightly load."); await p.waitForSelector(".ds-q.on"); await p.evaluate(() => { location.hash = "words"; }); await p.fill("#ds-find", "alias"); assert.ok(await p.locator("#view dl>div:visible").count() < 6);
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
+
+test("selected text becomes a note through the right-click menu, and a tag can be recoloured there", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await signIn(p, "max"); await uidOf(p); await p.goto(base + "?p=beginner"); await p.click("#enroll"); await p.waitForSelector("#tdp-path:not([hidden]) #view");
+  await p.evaluate(() => { location.hash = "step-select"; }); await p.waitForSelector("#view p");
+  const at = await p.evaluate(() => { const e = [...document.querySelectorAll("#view p")].find(x => x.textContent.length > 60 && x.getClientRects().length); e.scrollIntoView({ block: "center" }); const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); const b = r.getClientRects()[0]; return { x: b.x + 20, y: b.y + 8, t: e.textContent.trim().slice(0, 20) }; });
+  await p.waitForTimeout(400); await p.mouse.click(at.x, at.y, { button: "right" }); await p.waitForSelector("#tdp-menu"); await shot(p, "menu"); await p.click('#tdp-menu [data-m=note]');
+  const box = p.locator("#tdp-take-box"); assert.ok((await box.locator("[data-f=text]").inputValue()).includes(at.t));
+  await box.locator("[data-f=title]").fill("From the page"); await box.locator("[data-f=name]").fill("Queries"); await box.locator(".tg-make").waitFor(); await box.locator('.tg-make .n-dot[data-c="7"]').click(); await shot(p, "take-note"); await box.locator("[data-make]").click();
+  await box.locator('.tg-on .n-chip[data-c="7"]').waitFor(); await box.locator(".tg-pen").first().click(); await box.locator(".tg-edit input[maxlength]").fill("SQL queries"); await box.locator('.tg-edit .n-dot[data-c="3"]').click(); await shot(p, "tag-edit"); await box.locator("[data-keep]").click();
+  await box.locator('.tg-on .n-chip[data-c="3"]:has-text("SQL queries")').waitFor(); await fits(p); await shot(p, "take-note-phone"); await p.setViewportSize({ width: 1200, height: 850 });
+  await box.locator("[type=submit]").click(); await box.waitFor({ state: "detached" });
+  const notes = await stored(await uidOf(p), "notes"); assert.equal(notes.length, 1); assert.match(notes[0].id, /^beginner~step-select~/); assert.equal(notes[0].title, "From the page");
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
+
+test("only the owner has issues: added, changed, closed and found by number", async () => {
+  const other = await open(); await other.goto(base + "?p=issues"); await signIn(other, "ned"); assert.equal(await other.locator('.x-list a:has-text("Issues")').count(), 0); assert.equal(await other.locator(".i-main").count(), 0); await other.context().close();
+  const p = await open(); await p.goto(base); await signIn(p, "owner", "23267418"); await p.goto(base + "?p=issues"); await p.waitForSelector(".i-tools"); await p.click("[data-i=new]");
+  await p.fill("#if-t", "Dark <b>map</b>"); await p.fill("#if-s", "Short words"); await p.fill("#if-b", "## What\n- [ ] one\n<script>x</script>"); await p.selectOption("#if-k", "bug"); await p.click(".i-form [type=submit]");
+  await p.waitForSelector(".i-one"); assert.match(p.url(), /#1$/); assert.match(await p.textContent(".i-one h1"), /#1 Dark <b>map<\/b>/); assert.match(await p.textContent(".i-body"), /<script>x<\/script>/); await shot(p, "issue");
+  await p.click("[data-i=edit]"); await p.selectOption("#if-st", "review"); await p.click(".i-form [type=submit]"); await p.waitForSelector('.i-state:has-text("Ready for review")');
+  await p.click("[data-i=closed]"); await p.waitForSelector('.i-state:has-text("Closed")'); await p.click('a:has-text("All issues")'); await p.waitForSelector('[data-show=closed]:has-text("1")'); assert.equal(await p.locator(".i-grid li").count(), 0);
+  await p.click("[data-show=closed]"); assert.equal(await p.locator(".i-grid li").count(), 1);
+  await p.click("[data-i=new]"); await p.fill("#if-t", "Second"); await p.click(".i-form [type=submit]"); await p.waitForSelector('.i-one:has-text("#2")'); await p.reload(); await p.waitForSelector('.i-one:has-text("Second")'); await p.goto(base + "?p=issues"); await p.waitForSelector(".i-grid li"); await shot(p, "issues"); await fits(p);
+  assert.deepEqual(p.errs, []); await p.context().close();
+});
+
+test("a roadmap for some people only: others don't see it, can ask, and get in when the owner says so", { skip: !real }, async () => {
+  const own = await open(), p = await open();
+  try {
+    await own.goto(base); await signIn(own, "owner", "23267418"); await own.goto(base + "?p=settings"); const box = own.locator('[data-path="beginner"]'); await box.waitFor(); await shot(own, "settings", { fullPage: true });
+    await box.locator('input[value="some"]').check(); await box.locator("form").waitFor();
+    await p.goto(base); await signIn(p, "oda", "77"); assert.equal(await p.locator('a[href^="?p=beginner"]').count(), 0); await p.goto(base + "?p=beginner"); await p.waitForSelector("#ask"); await shot(p, "ask"); await p.click("#ask"); await p.waitForSelector('#ask:has-text("Asked")');
+    await own.reload(); await box.locator("[data-ok]").waitFor(); assert.match(await box.textContent(), /oda@example\.com/); await shot(own, "asked", { fullPage: true }); await box.locator("[data-ok]").click(); await box.locator('[data-del="77"]').waitFor();
+    await p.goto(base + "?p=beginner"); await p.waitForSelector("#enroll");
+    // By GitHub name: the account's number is what's kept.
+    await own.route("https://api.github.com/users/**", r => r.fulfill({ json: { id: 88, login: "pia" } })); await box.locator("[name=q]").fill("@pia"); await box.locator("[type=submit]").click(); await box.locator('[data-del="88"]').waitFor();
+    await box.locator('[data-del="77"]').click(); await box.locator('[data-del="77"]').waitFor({ state: "detached" }); await own.waitForFunction(() => !document.querySelector('[data-path="beginner"] [data-del]:disabled'));
+    await p.goto(base + "?p=beginner"); await p.waitForSelector("#ask");
+    assert.deepEqual([...own.errs, ...p.errs], []);
+  } finally { await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "roadmaps/beginner"))); await own.context().close(); await p.context().close(); }
+});
+
+test("a theme is kept for the next browser, and a backup puts progress back", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await reader(p, "pam"); const uid = await uidOf(p);
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: { w1d1: "2026-12-20" } }); await setDoc(doc(c.firestore(), "users", uid, "keywords", "k"), { name: "Kept", color: 1 }); });
+  await p.goto(base + "?p=settings"); const [file] = await Promise.all([p.waitForEvent("download"), p.click("#b-save")]), text = readFileSync(await file.path(), "utf8"); assert.match(file.suggestedFilename(), /^datastreak-[\d-]+\.json$/); assert.doesNotMatch(text, /example\.com/);
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: {} }); await deleteDoc(doc(c.firestore(), "users", uid, "keywords", "k")); });
+  const put = (name, t) => p.setInputFiles("#b-file", { name, mimeType: "application/json", buffer: Buffer.from(t) });
+  await put("x.json", '{"site":"else"}'); await p.waitForSelector('#tdp-msg:has-text("isn\'t a backup")'); await put("b.json", text); await p.click("[data-yes]"); await p.waitForSelector('#tdp-msg:has-text("Restored")');
+  assert.deepEqual((await stored(uid, "roadmap"))[0].done, { w1d1: "2026-12-20" }); assert.equal((await stored(uid, "keywords"))[0].name, "Kept");
+  await p.check('[name=theme][value=trail]', { force: true }); await p.waitForFunction(() => document.documentElement.dataset.look === "trail"); await p.waitForTimeout(500);
+  const q = await open(); await q.goto(base); await signIn(q, "pam"); await q.waitForFunction(() => document.documentElement.dataset.look === "trail"); assert.deepEqual([...p.errs, ...q.errs], []);
+  await p.context().close(); await q.context().close();
+});
+
 test("Dev's release matches the source", () => { assert.equal(CUR, releaseId(), "run npm run release"); });
 
 const pin = async p => { if (await p.isHidden(".tdp-pin .tp-panel")) await p.click(".tdp-pin .tp-tag"); };
@@ -263,7 +366,7 @@ const onRelease = (p, id) => p.waitForFunction(id => window.TDP_BOOT?.id === id 
 test("Live stops everyone for an upgrade, keeps their unfinished work, and never sticks", { skip: !real }, async () => {
   const p = await open();
   try {
-    await p.goto(base); await signIn(p, "joe"); await p.goto(base + "?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
+    await p.goto(base); await reader(p, "joe"); await p.goto(base + "?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(await p.locator("#tdp-env,.tdp-pin").count(), 0);
     await p.fill("#code", "SELECT half"); await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "half written"); await p.fill("#tdp-drawer [data-f=name]", "Draft");
     const a = deploy("live", "a"); await back(p); await p.waitForSelector("#tdp-up"); await shot(p, "upgrading");
@@ -292,7 +395,7 @@ test("Live stops everyone for an upgrade, keeps their unfinished work, and never
 test("the owner switches to Dev and takes it Live; nobody else can", { skip: !real }, async () => {
   const other = await open(), p = await open();
   try {
-    await other.goto(base); await signIn(other, "kim"); assert.equal(await other.locator("#tdp-env").count(), 0);
+    await other.goto(base); await reader(other, "kim"); assert.equal(await other.locator("#tdp-env").count(), 0);
 // Everyone else, signed in or not, is told and moved to the same page on Live, and never sees any of Dev.
     const turnedAway = async at => {
       await other.addInitScript(() => { new MutationObserver(() => { if (location.pathname.endsWith("/dev/") && document.querySelector(".tdp-bar,#tdp-path,#tdp-signin")) sessionStorage.setItem("leak", "1"); }).observe(document, { childList: true, subtree: true }); });
@@ -300,11 +403,11 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
       await other.waitForURL(base + at.replace(/branch=\w+&?/, "").replace(/\?$/, "")); assert.equal(await other.evaluate(() => sessionStorage.getItem("leak")), null);
     };
     await turnedAway("?branch=trial&p=beginner#help"); await other.waitForSelector("#tdp-path:not([hidden])");
-    await tap(other, "#tdp-out"); await other.waitForSelector("#tdp-signin"); await turnedAway("?p=notes"); await other.waitForSelector("#tdp-signin"); await signIn(other, "kim");
-    await other.goto(base); await other.waitForSelector(".tdp-acct");
+    await tap(other, "#tdp-out"); await other.waitForSelector("#tdp-signin"); await turnedAway("?p=notes"); await other.waitForSelector("#tdp-signin"); await reader(other, "kim");
+    await other.goto(base); await other.waitForSelector(".tdp-bar");
 
     const id = deploy("dev", "d");
-    await p.goto(base); await signIn(p, "owner", "23267418"); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "false"); await shot(p, "live-owner");
+    await p.goto(base); await reader(p, "owner", "23267418"); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "false"); await shot(p, "live-owner");
     await p.goto(base + "?p=roadmap#projects"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "across");
     await p.click(".d-close"); await tap(p, "#tdp-env"); await p.waitForURL(base + "dev/?p=roadmap#projects"); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(await release(p), id); assert.match(await p.title(), /^Dev · /); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "true");
@@ -316,7 +419,7 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
     await act(p, "Open Live"); await p.waitForURL(base); await onRelease(p, id);
 
     // Later work reaches Dev only, and the page there offers it.
-    const next = deploy("dev", "e"); await tap(p, "#tdp-env"); await onRelease(p, next); await p.waitForSelector(".tdp-acct"); await shot(p, "dev-home"); await p.keyboard.press("Tab"); const last = deploy("dev", "f"); await back(p); await p.click("#tdp-new button"); await onRelease(p, last);
+    const next = deploy("dev", "e"); await tap(p, "#tdp-env"); await onRelease(p, next); await p.waitForSelector(".tdp-bar"); await shot(p, "dev-home"); await p.keyboard.press("Tab"); const last = deploy("dev", "f"); await back(p); await p.click("#tdp-new button"); await onRelease(p, last);
     await other.reload(); await onRelease(other, id);
     // Signing out on Dev ends on Live.
     await tap(p, "#tdp-out"); await p.waitForURL(base); await p.waitForSelector("#tdp-signin");
@@ -329,7 +432,7 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
 test("the owner views any branch on Dev and merges it into main; only main can go live", { skip: !real }, async () => {
   const p = await open();
   try {
-    await p.goto(base); const main = deploy("dev", "a"), trial = branch("new-look/<b>", "b"); await signIn(p, "owner", "23267418"); await p.goto(base + "dev/?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
+    await p.goto(base); const main = deploy("dev", "a"), trial = branch("new-look/<b>", "b"); await reader(p, "owner", "23267418"); await p.goto(base + "dev/?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(await release(p), main); assert.deepEqual(await p.locator("#tdp-branch option").allTextContents(), ["main", "new-look/<b>"]);
     await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "between branches"); await p.click(".d-close");
     await pin(p); await p.selectOption("#tdp-branch", "new-look/<b>"); await onRelease(p, trial); await p.waitForSelector("#tdp-pill:not([hidden])");
@@ -371,8 +474,8 @@ test("only main is released; branches keep the release they have, and deleted on
 });
 
 test("progress names the next thing on each path", { skip: !real }, async () => {
-  const { beginnerUnits, roadmapUnits, summary } = await import("../src/units.js"), read = p => JSON.parse(readFileSync(`content/${p}.html`, "utf8").match(/id="tdp-index">(.*?)<\/script>/s)[1]);
-  const b = read("beginner"), r = read("roadmap"), P = [{ id: "beginner" }, { id: "roadmap" }];
+  const { beginnerUnits, roadmapUnits, summary } = await import("../src/units.js"), { PATHS } = await import("../src/paths.js"), read = p => JSON.parse(readFileSync(`content/${p}.html`, "utf8").match(/id="tdp-index">(.*?)<\/script>/s)[1]);
+  const b = read("beginner"), r = read("roadmap"), P = PATHS;
   const fresh = summary(P[0], beginnerUnits(b.items, {}), b.topics); assert.equal(fresh.units.length, 30); assert.equal(fresh.started, false); assert.equal(fresh.next.n, 1);
   const day1 = beginnerUnits(b.items, {})[0].parts, done = { done: {}, drill: {}, proj: {}, test: { 1: { s: 7, of: 10 } } };
   for (const x of day1) if (x.kind === "step") done.done[x.href.split("#step-")[1]] = 1; else if (x.kind === "practice") for (let k = 0; k < 40; k++) done.drill[x.href.split("#practice-")[1] + ":" + k] = 1;

@@ -1,3 +1,5 @@
+import { bytesOf } from "./bytes.js";
+
 // How far a reader is on a path and what comes next, from their saved progress and the path's own index.
 const PASS = .7; // of a day's test, as in the beginner path
 
@@ -19,19 +21,26 @@ export function roadmapUnits(items, s) {
   for (const r of items) if (r.p === "Week overview" && units[r.n - 1]) units[r.n - 1].title = r.t.replace(/^Week \d+: /, "");
   return units;
 }
+// How each roadmap's saved progress becomes units. A new roadmap adds its own line here.
+const READ = { beginner: beginnerUnits, roadmap: roadmapUnits };
+export const unitsOf = (path, index, saved) => READ[path.id](index.items, saved);
 export function summary(path, units, topics) {
   const all = units.flatMap(u => u.parts), name = Object.fromEntries(topics || []);
   const at = units.find(u => u.parts.some(p => !p.ok)), next = at?.parts.find(p => !p.ok);
-  return { id: path.id, name: path.name, color: path.color, unit: path.id === "beginner" ? "Day" : "Week", started: all.some(p => p.ok), done: all.filter(p => p.ok).length, total: all.length,
+  const kinds = {}; for (const p of all) { const k = kinds[p.kind] ??= [0, 0]; k[1]++; if (p.ok) k[0]++; }
+  return { kinds, id: path.id, name: path.name, color: path.color, unit: path.unit, len: path.len, bytes: bytesOf(units), started: all.some(p => p.ok), done: all.filter(p => p.ok).length, total: all.length,
     next: next ? { ...next, n: at.n, topic: name[at.topic], parts: at.parts } : null,
-    units: units.map(u => ({ n: u.n, title: u.title || u.parts.find(p => p.kind === "step")?.title || u.parts[0].title, topic: name[u.topic], done: u.parts.filter(p => p.ok).length, total: u.parts.length, href: `?p=${path.id}#${path.id === "beginner" ? "day" : "week"}-${u.n}` })) };
+    units: units.map(u => ({ n: u.n, title: u.title || u.parts.find(p => p.kind === "step")?.title || u.parts[0].title, topic: name[u.topic], done: u.parts.filter(p => p.ok).length, total: u.parts.length, href: `?p=${path.id}#${path.unit.toLowerCase()}-${u.n}` })) };
 }
 
 // For a page inside a path: the same summary, every unit's parts, and the part (u, k) the address points at. k is -1 for a whole day or week.
 export function trailOf(path, index, saved, hash) {
-  const units = path.id === "beginner" ? beginnerUnits(index.items, saved) : roadmapUnits(index.items, saved);
+  const units = unitsOf(path, index, saved);
   const whole = hash.match(/^#(?:day|week)-(\d+)$/);
   let at = whole && units[whole[1] - 1] ? { u: whole[1] - 1, k: -1 } : null;
   if (!at && path.id === "beginner") units.forEach((x, u) => x.parts.forEach((p, k) => { if (p.href.endsWith(hash) && hash.length > 1) at = { u, k }; }));
   return { ...summary(path, units, index.topics), all: units, at };
 }
+
+// A path's days or weeks, grouped by stage: [{ name, units }]
+export const stagesOf = s => s.units.reduce((all, u) => { const last = all[all.length - 1]; last && last.name === u.topic ? last.units.push(u) : all.push({ name: u.topic || s.name, units: [u] }); return all; }, []);

@@ -1,0 +1,34 @@
+@import url("https://fonts.googleapis.com/css2?family=Fira+Code:wght@400..700&display=swap");
+@import "./kit.css";
+@import "./datastreak-path.css";
+/* DataStreak. White page, one dark bar, and colour only where a roadmap is. Signs like != stay two signs: ligatures would hide what to type. */
+html:root{--t-head:"Fira Code",ui-monospace,Consolas,monospace;--mono:"Fira Code",ui-monospace,Consolas,monospace;
+ --t-bg:light-dark(#fff,#12161c);--t-ink:light-dark(#131a22,#e9edf2);--t-mut:light-dark(#56616e,#a2adba);--t-line:light-dark(#d6dce3,#2c343e);--soft:light-dark(#f1f4f7,#1a2028);--foc:light-dark(#1c64d9,#7fb0ff);
+ --t-acc:light-dark(#131a22,#e9edf2);--t-on:light-dark(#fff,#12161c);--t-r:7px;--top:#131a22;--nav-bg:var(--top)}
+html{font-variant-ligatures:none}
+html :is(pre,code,.code,kbd){font-family:var(--mono);font-variant-ligatures:none}
+html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-nb.tdp-nb :is(h2,h3){font-weight:600;letter-spacing:-.045em}
+#site h1{font-size:clamp(32px,4.200vw,46px)}
+.tdp-bar{position:relative;z-index:11;min-height:62px;box-sizing:border-box;gap:10px;padding:8px clamp(16px,3vw,40px);border:0;background:var(--top);color:#fff}
+.ds-brand{display:flex;align-items:center;gap:11px;color:#fff;font:600 20px/1 var(--t-head);letter-spacing:-.05em;text-decoration:none}
+.ds-brand svg,.ds-word svg{flex:none}
+.x-list a{color:#d5dce4;font-weight:500}.x-list a:hover{background:#ffffff1c;color:#fff}.x-list a[aria-current]{background:#fff;color:var(--top)}
+#site .tdp-bar :is(a,summary,button):focus-visible{outline-color:#8fb8ff}
+.tdp-main{padding-top:clamp(28px,5vh,52px)}
+.ds-home{max-width:1180px}
+.ds-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:24px}
+#site .ds-h{font-size:27px;margin:0 0 18px}
+#ds-now:not(:empty){padding:0 0 46px}
+.ds-at{display:flex;align-items:center;gap:9px;margin:0;color:color-mix(in oklab,var(--c) 78%,var(--t-ink));font-weight:600}
+.ds-next{font:600 clamp(32px,5.200vw,62px)/1.06 var(--t-head);letter-spacing:-.06em;margin:12px 0 24px;max-width:19em;text-wrap:balance}
+.ds-min{display:inline-flex;align-items:center;gap:7px;margin-left:12px;color:var(--t-mut)}
+@media(max-width:480px){.ds-brand{font-size:17px;gap:8px}.ds-brand svg{width:22px;height:20px}.tdp-bar{gap:6px;padding-inline:12px}}
+/* Sign-in */
+.ds-land{max-width:1180px;margin:0 auto;padding:clamp(32px,7vh,80px) 24px 48px}
+.ds-hello{max-width:780px;margin-bottom:clamp(44px,8vh,84px)}
+.ds-word{display:flex;align-items:center;gap:12px;margin:0 0 30px;font:600 22px/1 var(--t-head);letter-spacing:-.05em}
+#site .ds-hello h1{font-size:clamp(38px,6vw,68px);line-height:1.04;letter-spacing:-.065em;margin:0 0 20px}
+.ds-hello>p:not(.ds-word){font-size:19px;max-width:54ch;margin:0 0 28px}
+.ds-land .rm-bar i{background:#ffffff80}.ds-land .tdp-small{margin-top:32px}
+/* Inside a roadmap; its layout is in datastreak-path.css */
+html #tdp-path :is(button,.btn){border-radius:var(--t-r)}
