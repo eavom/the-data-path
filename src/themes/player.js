@@ -5,7 +5,7 @@ const PLAY = '<path d="M6.500 3.800v16.400a1 1 0 0 0 1.530.85l13-8.200a1 1 0 0 0
 
 export const header = (ui, here) => {
   return `<a class="p-brand" href="./"><i>${icon(PLAY, 15)}</i>DataStreak</a>${ui.nav()}
-<details class="p-me"><summary aria-label="${ui.esc(ui.name)}">${ui.photo() || `<b>${ui.esc(ui.name[0])}</b>`}</summary><div><span>${ui.esc(ui.name)}</span>${ui.devSwitch()}${ui.signOut}</div></details>`;
+<details class="p-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details>`;
 };
 
 // Sleeves: one flat drawing per stage, always the same.

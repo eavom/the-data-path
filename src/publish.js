@@ -26,10 +26,10 @@ else onAuthStateChanged(auth, user => {
     document.querySelector("#in").addEventListener("click", () => signIn().catch(e => say(signInError(e))));
     return;
   }
-  page(`<p>Signed in as ${esc(user.displayName || user.email)}. Press the button once. After that, path updates only need a push to GitHub.</p><button type="button" id="go" class="tdp-gh">Set up publishing</button><p><a href="./">Go to the site</a></p>`);
+  page(`<p>Signed in as ${esc(user.displayName || user.email)}. Press the button once</p><button type="button" id="go" class="tdp-gh">Set up publishing</button><p><a href="./">Go to the site</a></p>`);
   document.querySelector("#go").addEventListener("click", async e => {
     const b = e.currentTarget; b.disabled = true; say("Setting up…");
     try { await setUp(); say(DONE); }
-    catch (err) { b.disabled = false; say(err.code === "permission-denied" ? "Firebase refused this. Publish the newest rules in Firestore first, and sign in with the owner's GitHub account." : "Didn't work" + (err.code ? " (" + err.code + ")" : "") + ". Check your connection and try again."); }
+    catch (err) { b.disabled = false; say(err.code === "permission-denied" ? "This didn't work. Only the site's owner can do this, so sign in with the owner's GitHub account." : "Didn't work" + (err.code ? " (" + err.code + ")" : "") + ". Check your connection and try again."); }
   });
 });

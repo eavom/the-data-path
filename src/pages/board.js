@@ -28,10 +28,10 @@ function together(mine) {
 function ranking(r, bytes) {
   const head = `<h2>${icon("cup")}Ranking</h2>`, p = ui.my.data.public, own = p.keys?.[p.anon ? 1 : 0], self = place => ({ key: own, bytes, place });
   const row = x => { const me = x.key === own; return `<li class="${me ? "me" : ""}"><b>${x.place}</b>${avatar(me ? p.avatar : x.avatar, 40)}<span>${me ? `${esc(p.name)} <small>${p.anon ? "You, anonymous to others" : "You"}</small>` : x.name ? `<a href="?p=reader&name=${encodeURIComponent(x.name)}">${esc(x.name)}</a>` : `<span aria-label="Anonymous reader">••••••••</span>`}</span><em>${icon("bytes", 20)}${size(+x.bytes || 0)}</em></li>`; };
-  const set = btn("edit", "Change username or avatar", 'class="tb"', "?p=settings#t-name");
+  const set = btn("edit", "Change username or avatar", 'class="tb"', "?p=settings&tab=profile");
   if (r === undefined) return `${head}<p role="status">Loading the ranking…</p>`;
   if (r === "offline") return `${head}<p>Couldn't load the ranking. Check your connection and reload the page.</p>`;
-  if (!r) return `${head}<p>${ui.owner ? "Everyone who signs in appears here once the new database rules are published, which Push to Dev does. Until then you only see yourself." : "The ranking opens soon. Until then you only see yourself."}</p><ol>${row(self(1))}</ol>${set}`;
+  if (!r) return `${head}<p>${ui.owner ? "Everyone who signs in appears here after the next Push to Dev. Until then you only see yourself." : "The ranking opens soon. Until then you only see yourself."}</p><ol>${row(self(1))}</ol>${set}`;
   return `${head}<p class="l-big">You're number <b>${r.place}</b> of ${r.count}</p><ol>${r.list.map(row).join("")}${r.list.some(x => x.key === own) ? "" : row(self(r.place))}</ol>${set}`;
 }
 export function boardPage() {

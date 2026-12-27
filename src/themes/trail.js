@@ -4,7 +4,7 @@ const MAP = icon('<path d="m3 6 6-2.500 6 2.500 6-2.500v14.500l-6 2.500-6-2.500-
 const FLAG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 22V2.500" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/><path d="M7 3.500h13l-3.500 4.250L20 12H7z" fill="currentColor"/></svg>';
 
 export const header = (ui, here) => `<a class="t-brand" href="./">DataStreak</a><div class="t-nav">${ui.nav()}${here ? `<div class="t-path"><a href="#" aria-current="page">${BOOT}<span>${ui.esc(here)}</span></a></div>` : ""}</div>
-<details class="t-me"><summary>${ui.photo()}<span>${ui.esc(ui.name)}</span></summary><div>${ui.devSwitch()}${ui.signOut}</div></details>`;
+<details class="t-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details>`;
 
 // Height lines of a few made-up hills, always the same ones.
 function hills(list) {

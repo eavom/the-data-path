@@ -73,7 +73,7 @@ export function wireEnv(user, leave) {
       // A transaction, because a plain write made offline would go through later, unannounced.
       await runTransaction(db, async t => { const ref = doc(db, "site", "live"); await t.get(ref); t.set(ref, { id: BOOT.id, at: serverTimestamp() }); });
     } catch (e) {
-      return show("bad", e.code === "permission-denied" ? "Live didn't change. Firebase refused it: check that firestore.rules is published." : "Live didn't change. Check your connection and try again.", ["Try again", goLive, true], ["Cancel", start]);
+      return show("bad", e.code === "permission-denied" ? "Live didn't change. Reload the page and try again. If it happens again, ask Claude to look at it." : "Live didn't change. Check your connection and try again.", ["Try again", goLive, true], ["Cancel", start]);
     }
     pill.busy = false; show("", "Live now shows this version.", ["Open Live", () => leave(BOOT.root), true]);
   }

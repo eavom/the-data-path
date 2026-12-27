@@ -32,7 +32,7 @@ const watcher = await context({ ...options, write: false, logLevel: "silent", pl
 // The readable roadmaps, if they're on this computer, are locked again when they or their key change. content/.sent.json remembers which text paths/*.enc holds.
 const SENT = "content/.sent.json", seen = {};
 let own = { at: 0, has: {} }; // which roadmaps have a key of their own, asked again every five minutes
-async function lockPaths() {
+async function lockPaths(sure) {
   let sent; try { sent = JSON.parse(readFileSync(SENT, "utf8")); } catch { sent = null; }
   const now = {};
   for (const id of ["beginner", "roadmap"]) {
@@ -40,7 +40,8 @@ async function lockPaths() {
     const at = statSync(f).mtimeMs; if (seen[id]?.at !== at) seen[id] = { at, sum: createHash("sha256").update(readFileSync(f)).digest("hex") };
     now[id] = seen[id].sum;
   }
-  if (Date.now() - own.at > 300000) { own.at = Date.now(); for (const id of Object.keys(now)) own.has[id] = !!(await publicKey("key-" + id).catch(() => null)); }
+  // Before a push it has to be known, or a file that should be closed could go out with the shared lock.
+  if (sure || Date.now() - own.at > 300000) { own.at = Date.now(); for (const id of Object.keys(now)) own.has[id] = !!(await publicKey("key-" + id).catch(e => { if (sure) throw e; return own.has[id] ?? sent?.[id]?.endsWith(" own"); })); }
   for (const id of Object.keys(now)) if (own.has[id]) now[id] += " own";
   const changed = sent ? Object.keys(now).filter(id => now[id] !== sent[id]) : [];
   for (const id of changed) { writeFileSync(`paths/${id}.enc`, await lock(id, readFileSync(`content/${id}.html`), await keyFor(id))); console.log(`Locked ${id}.`); }
@@ -62,7 +63,7 @@ async function state() {
 
 // What the pill can do. main goes to Dev; any other branch goes to main, here on this computer.
 const MOVES = {
-  push: { builds: true, step: "Starting…", run: () => toDev("", t => { step = t; }) },
+  push: { builds: true, step: "Starting…", run: async () => { await lockPaths(true); return toDev("", t => { step = t; }); } },
   main: { builds: true, step: "Putting it into main…", run: () => toMain() },
   branch: { step: "Opening the branch…", run: name => toBranch(name) },
   new: { step: "Making the branch…", run: name => newBranch(name) },

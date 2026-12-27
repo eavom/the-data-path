@@ -13,6 +13,7 @@ import { readerPage } from "./pages/reader.js";
 import { searchPage } from "./pages/search.js";
 import { settingsPage } from "./pages/settings.js";
 import { PATHS } from "./paths.js";
+import { welcome } from "./profile.js";
 import { syncIssues } from "./issues.js";
 import { keepBackup } from "./backup.js";
 import { meet, now, page, settle, ui, unsaved } from "./shell.js";
@@ -32,6 +33,7 @@ async function start(user) {
   const path = PATHS.find(p => p.id === page), own = PAGES[page];
   if (!user) return landingPage(path ? `Sign in to open the ${path.name}.` : own ? `Sign in to open ${own[0]}.` : "");
   await meet(user);
+  if (!ui.my.data.profile.done) { await ui.my.ready; if (!ui.my.data.profile.done) await welcome(); }
   if (path) await pathPage(path);
   else if (own && (page !== "issues" || ui.owner)) own[1]();
   else homePage();

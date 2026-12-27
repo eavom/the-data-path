@@ -30,7 +30,7 @@ export function onHome(ui) {
   const turn = html => `<div class="c-turn">${face(i)}<div>${html}</div></div>`;
   const label = q => q === "Show every day" ? `Show every ${s.unit.toLowerCase()}` : q;
   const offer = () => { chips.innerHTML = s ? Object.keys(talk).filter(q => !asked.includes(q) && (s.next || !/today|after/.test(q)) && !(q === "What comes after?" && s.next.n >= s.units.length)).map(q => `<button type="button" data-q="${q}">${label(q)}</button>`).join("") : ""; };
-  const hello = () => { const h = new Date().getHours(), n = s?.next; const hi = `${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${esc(ui.name.split(" ")[0])}.`;
+  const hello = () => { const h = new Date().getHours(), n = s?.next; const hi = `${h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"}, ${esc(ui.first)}.`;
     if (!s) return them("Your progress couldn't load, but the path is open.") + them(`<a class="c-go" href="?p=${ui.paths[i].id}">${ui.icon("play", 20)}Open the path</a>`);
     if (!n) return them(hi) + them("You finished everything here. Well done.") + them(`<a class="c-go" href="?p=${s.id}">${ui.icon("play", 20)}Look back</a>`);
     return them(`${hi} ${s.started ? `You're on ${s.unit.toLowerCase()} ${n.n} of ${s.units.length}.` : "Ready to start?"}`) + them(`<p>${esc(n.topic)}${n.minutes ? `, ${n.minutes} min` : ""}</p><h1>${esc(n.title)}</h1><a class="c-go" href="${esc(n.href)}">${ui.icon("play", 20)}${s.started ? "Continue" : "Start"}</a>`, "next"); };

@@ -35,8 +35,8 @@ export function signInError(e) {
     case "auth/cancelled-popup-request": return "Sign-in was closed before it finished. Try again when you're ready.";
     case "auth/popup-blocked": return "Your browser blocked the GitHub window. Allow pop-ups for this site, then try again.";
     case "auth/network-request-failed": return "Couldn't reach the sign-in service. Check your connection and try again.";
-    case "auth/unauthorized-domain": return "This web address isn't allowed to sign people in yet. The site owner needs to add it in Firebase.";
-    case "auth/operation-not-allowed": return "GitHub sign-in isn't switched on yet. The site owner needs to enable it in Firebase.";
+    case "auth/unauthorized-domain": return "Sign-in doesn't work at this address yet.";
+    case "auth/operation-not-allowed": return "Signing in is switched off right now. Try again later.";
     default: return "Sign-in didn't work" + (e && e.code ? " (" + e.code + ")" : "") + ". Try again.";
   }
 }

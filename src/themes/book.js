@@ -2,7 +2,7 @@
 const hide = t => `<span class="b-hide">${t}</span>`;
 export const header = (ui, here) => {
   return `<a class="b-brand" href="./">DataStreak</a>${ui.nav()}
-<details class="b-me"><summary aria-label="${ui.esc(ui.name)}">${ui.photo() || `<b>${ui.esc(ui.name[0])}</b>`}</summary><div><span>${ui.esc(ui.name)}</span>${ui.devSwitch()}${ui.signOut}</div></details>`;
+<details class="b-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details>`;
 };
 const chapters = s => s.units.reduce((all, u) => { const last = all[all.length - 1]; last && last.name === u.topic ? last.units.push(u) : all.push({ name: u.topic || s.name, units: [u] }); return all; }, []);
 

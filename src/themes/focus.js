@@ -2,7 +2,7 @@
 const icon = d => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ME = icon('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.500 2 7.500 6"/>');
 
-export const header = ui => `<div class="f-dock">${ui.nav()}<details class="f-me"><summary>${ui.photo() || ME}<span>You</span></summary><div><b>${ui.esc(ui.name)}</b>${ui.devSwitch()}${ui.signOut}</div></details></div>`;
+export const header = ui => `<div class="f-dock">${ui.nav()}<details class="f-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details></div>`;
 
 export const landing = (ui, note) => `<main class="f-land"><div><h1>Learn data engineering, one step at a time.</h1><p>DataStreak always shows you the next thing to do. Finish it, and the next one is waiting.</p>${ui.signIn(note)}</div>
 <ul>${ui.paths.map(p => `<li class="f-${p.id}"><b>${parseInt(p.len)}</b><h2>${ui.esc(p.name)}</h2><p>${ui.esc(p.about)}</p></li>`).join("")}</ul><p class="f-small">${ui.privacy}</p></main>`;

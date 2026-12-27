@@ -19,6 +19,17 @@ service cloud.firestore {
         && d.keywords is list && d.keywords.size() >= 1 && d.keywords.size() <= 20
         && d.created is int && d.updated is int;
     }
+    // A reader's own details. Nobody else reads them, the site's owner included.
+    function isProfile(data) {
+      return data.keys().hasOnly(['first', 'last', 'gender', 'email', 'mobile', 'done', 'at'])
+        && data.first is string && data.first.size() <= 100 && data.last is string && data.last.size() <= 100
+        && data.gender in ['', 'woman', 'man', 'other', 'none']
+        && data.email is string && data.email.size() <= 100 && data.mobile is string && data.mobile.size() <= 30;
+    }
+    // Favourite avatars, private too.
+    function isAvatars(d) {
+      return d.keys().hasOnly(['fav', 'at']) && d.fav is list && d.fav.size() <= 60 && d.fav.join('').matches('^([a-t]{10})*$');
+    }
     function isKeyword(d) {
       return d.keys().hasOnly(['name', 'color'])
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 40
@@ -111,7 +122,7 @@ service cloud.firestore {
         && request.resource.data.bytes is int && request.resource.data.bytes >= 0 && request.resource.data.bytes <= 10000000
         && (key.matches('^~.*') ? request.resource.data.keys().hasOnly(['bytes'])
           : (request.resource.data.keys().hasOnly(['bytes', 'name', 'avatar']) && request.resource.data.name is string && request.resource.data.name.lower() == key
-            && request.resource.data.avatar is string && request.resource.data.avatar.matches('^[a-j]{6}$')));
+            && request.resource.data.avatar is string && request.resource.data.avatar.matches('^[a-t]{10}$')));
     }
 
     // Each learner's progress and notes: that learner only, the site owner included.
@@ -120,6 +131,8 @@ service cloud.firestore {
       allow create, update: if viaGithub() && request.auth.uid == uid
         && (path in ['roadmap', 'beginner']
           || (path == 'me' && doc in ['look', 'enrolled', 'days', 'public'] && request.resource.data.size() <= 5000)
+          || (path == 'me' && doc == 'profile' && isProfile(request.resource.data))
+          || (path == 'me' && doc == 'avatars' && isAvatars(request.resource.data))
           || (path == 'notes' && isNote(request.resource.data))
           || (path == 'keywords' && isKeyword(request.resource.data)));
     }

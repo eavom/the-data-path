@@ -7,7 +7,7 @@ const hide = t => `<span class="w-hide">${t}</span>`;
 const formula = (name, text) => `<div class="w-fx"><output class="w-ref">${name}</output><i aria-hidden="true">fx</i><input id="w-go" type="search" role="combobox" aria-expanded="false" aria-controls="w-list" aria-autocomplete="list" aria-label="Go to a day, a topic or a note" autocomplete="off" spellcheck="false" placeholder="${text}"><kbd aria-hidden="true">/</kbd><ul id="w-list" role="listbox" aria-label="Places" hidden></ul></div>`;
 export const header = (ui, here) => {
   return `<div class="w-menu"><a class="w-brand" href="./">${GRID}<b>DataStreak</b></a>${ui.nav()}
-<details class="w-me"><summary>${ui.photo()}<span>${ui.esc(ui.name)}</span></summary><div>${ui.devSwitch()}${ui.signOut}</div></details></div>${formula("A1", "Type a day, a topic or a note to go there")}`;
+<details class="w-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details></div>${formula("A1", "Type a day, a topic or a note to go there")}`;
 };
 
 export const landing = (ui, note) => `<main class="w-land"><div class="w-fx" aria-hidden="true"><span class="w-ref">B2</span><i>fx</i><span>=LEARN("data engineering")</span></div>

@@ -3,7 +3,7 @@ const hide = t => `<span class="k-hide">${t}</span>`;
 export const header = (ui, here) => {
   return `<a class="k-brand" href="./"><svg viewBox="0 0 26 24" width="26" height="24" aria-hidden="true"><path d="M1 23V11h7v12M9 23V2h8v21M18 23V8h7v15z" fill="currentColor"/><path d="M11.500 6h3M11.500 10h3M20.500 12h2.500M3.500 15H6" stroke="#ffd25e" stroke-width="2.200"/></svg>DataStreak</a>
 ${ui.nav()}
-<details class="k-me"><summary aria-label="${ui.esc(ui.name)}">${ui.photo() || `<b>${ui.esc(ui.name[0])}</b>`}</summary><div><span>${ui.esc(ui.name)}</span>${ui.devSwitch()}${ui.signOut}</div></details>`;
+<details class="k-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details>`;
 };
 
 // Neighbours far away: plain shapes, always the same.

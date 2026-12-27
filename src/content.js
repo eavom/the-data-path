@@ -15,6 +15,11 @@ const keys = {};
 // The keys to try: the roadmap's own, if it has one, then the one all roadmaps share.
 const keysFor = (db, id) => keys[id] ??= Promise.all([open(db, "key-" + id).catch(e => { if (e.code !== "permission-denied") throw e; return null; }), keys[""] ??= open(db, "key")]).then(k => k.filter(Boolean));
 
+// For the owner: is the file in this release locked with the roadmap's own key?
+export async function opensAlone(db, id, base) {
+  const [key, file] = await Promise.all([open(db, "key-" + id), fetch(`${base}paths/${id}.enc`)]); if (!key || !file.ok) return false;
+  return crypto.subtle.decrypt("RSA-OAEP", key, (await file.arrayBuffer()).slice(0, 384)).then(() => true, () => false);
+}
 // The path's HTML, or null when it hasn't been published yet.
 export async function loadPath(db, id) {
   const [able, file] = await Promise.all([keysFor(db, id), fetch(`${BOOT.base}paths/${id}.enc`)]);

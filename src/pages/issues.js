@@ -23,7 +23,7 @@ export function issuesPage() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const some = data.issues.filter(i => (show === "now" ? i.status !== "closed" : i.status === show) && words.every(w => `#${i.n} ${i.title} ${i.body}`.toLowerCase().includes(w)));
     root.innerHTML = `<div class="pg-top"><div><h1>Issues</h1><p class="tdp-lead">Ideas, changes and bugs for this site. Only you can see them. Tell Claude “work on issue 3” and it reads everything written there.</p></div>${btn("plus", "New issue", 'class="tb main" data-i="new"')}</div>
-${data.cloud ? "" : `<p class="note">${icon("help")}<span>These are saved on this computer only. They'll be on Dev and Live too, still just for you, once the new database rules are published.</span></p>`}
+${data.cloud ? "" : `<p class="note">${icon("help")}<span>These are saved on this computer only. They'll be on Dev and Live too, still just for you, after the next Push to Dev.</span></p>`}
 <div class="i-tools"><div class="i-tabs" role="group" aria-label="Show">${[["now", "issues", "Open"], ["review", "eye", "Ready for review"], ["closed", "check", "Closed"]].map(([k, i, t]) => `<button type="button" class="tb" data-show="${k}" aria-pressed="${show === k}">${icon(i)}<span>${t} <b>${count[k]}</b></span></button>`).join("")}</div><label class="i-find">${icon("search")}<input id="i-q" type="search" autocomplete="off" placeholder="Find an issue" aria-label="Find an issue" value="${esc(q)}"></label></div>
 <ul class="i-grid">${some.map(i => `<li><a href="?p=issues#${i.n}"><span class="i-n">#${i.n}</span><h2>${esc(i.title)}</h2><p>${esc(i.sum || "")}</p><div class="i-foot">${state(i)}<span>${name(KIND, i.kind)}</span><span>${day(i.updated)}</span></div></a></li>`).join("")}</ul>${some.length ? "" : `<p class="n-mut">${q ? "Nothing matches. Try other words." : show === "closed" ? "Nothing is closed yet." : show === "review" ? "Nothing waits for you." : "No open issues. Add one with New issue."}</p>`}`;
   }
@@ -77,5 +77,5 @@ ${i.sum ? `<p class="tdp-lead">${esc(i.sum)}</p>` : ""}<div class="i-body">${tex
   addEventListener("hashchange", () => { form = null; render(); scrollTo(0, 0); });
   // Leaving with an unfinished issue asks first, as for a note.
   addEventListener("beforeunload", e => { if (form && !now.leaving) e.preventDefault(); });
-  syncIssues(db).then(d => { data = d; render(); }).catch(e => { root.innerHTML = `<h1>Issues</h1><p class="tdp-lead">${e.code === "not-ready" ? "This list needs the newest database rules. They're published when the change that brought this page is pushed to Dev." : "Couldn't load the issues. Check your connection and reload the page."}</p>`; });
+  syncIssues(db).then(d => { data = d; render(); }).catch(e => { root.innerHTML = `<h1>Issues</h1><p class="tdp-lead">${e.code === "not-ready" ? "This list opens after the next Push to Dev." : "Couldn't load the issues. Check your connection and reload the page."}</p>`; });
 }

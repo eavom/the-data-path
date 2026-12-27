@@ -8,12 +8,19 @@ export const RANK_KEY = "tdp-rank:"; // what was sent last
 export const NAME = /^[A-Za-z0-9]{3,20}$/, TOP = 100;
 const refused = e => e.code === "permission-denied", pick = a => a[Math.floor(Math.random() * a.length)];
 const letters = (n, from = "abcdefghijklmnopqrstuvwxyz0123456789") => [...crypto.getRandomValues(new Uint8Array(n))].map(b => from[b % from.length]).join("");
-const FIRST = ["Quiet", "Brave", "Sunny", "Clever", "Swift", "Lucky", "Mellow", "Bright", "Nimble", "Cosmic", "Gentle", "Rapid", "Witty", "Bold", "Calm"], SECOND = ["Panda", "Falcon", "Otter", "Tiger", "Koala", "Raven", "Lemur", "Heron", "Gecko", "Bison", "Lynx", "Moose", "Yak", "Fox"];
-// 12 to 15 letters and numbers, such as "QuietOtter4821".
-export function randomName() { const words = pick(FIRST) + pick(SECOND), long = 12 + Math.floor(Math.random() * 4); return words + letters(Math.max(2, long - words.length), "0123456789"); }
+const WORDS = ["Quiet Brave Sunny Clever Swift Lucky Mellow Bright Nimble Cosmic Gentle Rapid Witty Bold Calm Happy Kind Merry Noble Eager Jolly Wise Neat Keen Golden Silver".split(" "),
+  "River Forest Ocean Maple Cedar Cloud Star Moon Snow Rain Sky Lake Hill Reef Dawn Breeze Meadow Stone Coral Comet Amber Willow Desert Island Valley Canyon".split(" "),
+  "Panda Falcon Otter Tiger Koala Raven Lemur Heron Gecko Bison Lynx Moose Yak Fox Owl Wolf Bear Hawk Deer Robin Finch Whale Seal Crane Swan Puffin".split(" ")];
+// Three real words, 12 to 15 letters together, such as "BraveRiverFox".
+export function randomName() { for (;;) { const name = WORDS.map(pick).join(""); if (name.length >= 12 && name.length <= 15) return name; } }
 
 // The database's rules may be older than usernames. This key can't be anyone's, so only old rules refuse it.
 const known = db => getDocFromServer(doc(db, "names", "-")).then(() => true, e => { if (refused(e)) return false; throw e; });
+// "free", "taken" or "later", without taking it. A name of the reader's own counts as free.
+export async function isFree(db, name) {
+  if (!(await known(db))) return "later";
+  return getDocFromServer(doc(db, "names", name.toLowerCase())).then(() => "free", e => { if (refused(e)) return "taken"; throw e; });
+}
 // One at a time: two of these at once would each find the other's half-done work in the way.
 let last = Promise.resolve();
 export const inTurn = fn => (last = last.then(fn, fn));

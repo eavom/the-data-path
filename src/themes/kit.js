@@ -2,7 +2,7 @@ import { stagesOf } from "../units.js";
 export { stagesOf };
 // Pieces that designs share. A design may use any of them, with kit.css for the styles, or none.
 export const hide = t => `<span class="x-hide">${t}</span>`;
-export const me = ui => `<details class="x-me"><summary aria-label="${ui.esc(ui.name)}">${ui.photo() || `<b>${ui.esc(ui.name[0])}</b>`}</summary><div><span>${ui.esc(ui.name)}</span>${ui.devSwitch()}${ui.signOut}</div></details>`;
+export const me = ui => `<details class="x-me"><summary>${ui.photo()}<span class="x-name">${ui.esc(ui.name)}</span></summary><div>${ui.account()}</div></details>`;
 // The buttons that choose a path on the home page; wireHome listens to them.
 export const pick = ui => `<div class="x-pick" role="group" aria-label="Path">${ui.paths.map(p => `<button type="button" data-path="${p.id}">${ui.esc(p.name)}</button>`).join("")}</div>`;
 

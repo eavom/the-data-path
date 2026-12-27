@@ -52,13 +52,14 @@ async function open(width = 1200) {
 const person = (p, name, id = name) => p.evaluate(u => { window.TDP_TEST_USER = u; }, { sub: id, email: name + "@example.com", name });
 async function signIn(p, name, id) {
   await p.waitForSelector("#tdp-signin"); await person(p, name, id);
-  await p.click("#tdp-signin"); await p.waitForSelector(".tdp-bar");
+  await p.click("#tdp-signin"); await p.waitForSelector(".tdp-bar,.pf-main form");
+  if (await p.locator(".pf-main").count()) { await p.fill("#pf-first", "Test"); await p.check("[name=gender][value=none]", { force: true }); await p.click(".pf-main [type=submit]"); await p.waitForSelector(".tdp-bar"); }
 }
 // Signed in, and past the Enroll page of both roadmaps.
 async function reader(p, name, id) {
   await signIn(p, name, id); const uid = await uidOf(p);
   await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "users", uid, "me", "enrolled"), { beginner: 1, roadmap: 1 }));
-  if (process.env.OLD_RULES) await p.evaluate(uid => localStorage.setItem("tdp-my:" + uid, JSON.stringify({ enrolled: { beginner: 1, roadmap: 1 } })), uid);
+  if (process.env.OLD_RULES) await p.evaluate(uid => localStorage.setItem("tdp-my:" + uid, JSON.stringify({ ...JSON.parse(localStorage.getItem("tdp-my:" + uid)), enrolled: { beginner: 1, roadmap: 1 } })), uid);
 }
 const ticked = () => { const k = Object.keys(localStorage).find(k => k.startsWith("tdp-roadmap")); return k ? Object.keys(JSON.parse(localStorage[k]).done).length : 0; };
 const progressDocs = async () => { let out; await env.withSecurityRulesDisabled(async c => { const { collectionGroup, getDocs } = await import("firebase/firestore"); out = (await getDocs(collectionGroup(c.firestore(), "roadmap"))).docs.map(d => [d.ref.path, d.data()]); }); return out; };
@@ -110,7 +111,7 @@ test("a reader can delete everything", async () => {
     const uid = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("firebase:authUser")).map(k => JSON.parse(localStorage[k]).uid)[0]);
     await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: {}, mark: "dan" });
   });
-  await p.goto(base + "?p=settings"); await p.click(".tdp-acct summary"); await person(p, "dan");
+  await p.goto(base + "?p=settings&tab=data"); await p.click(".tdp-acct summary"); await person(p, "dan");
   await p.click("#tdp-del"); await p.click("#tdp-del"); await p.waitForSelector("#tdp-signin");
   assert.equal((await progressDocs()).filter(d => d[1].mark === "dan").length, 0);
   await p.context().close();
@@ -119,7 +120,7 @@ test("a reader can delete everything", async () => {
 test("only the owner can set up publishing, and files locked with that key open", async () => {
   await env.withSecurityRulesDisabled(async c => { await deleteDoc(doc(c.firestore(), "content/key")); });
   const p = await open(); await p.goto(base); await reader(p, "gil"); await p.goto(base + "publish.html");
-  await p.click("#go"); await p.waitForFunction(() => /Firebase refused/.test(document.querySelector("#m").textContent));
+  await p.click("#go"); await p.waitForFunction(() => /didn't work/.test(document.querySelector("#m").textContent));
   await p.goto(base + "?p=roadmap"); await p.waitForFunction(() => /hasn't been published/.test(document.querySelector("#tdp-wait")?.textContent));
   await p.context().close();
 
@@ -273,13 +274,13 @@ test("enrolling starts a roadmap; finishing a part earns Bytes and a streak, and
 });
 
 test("everyone is ranked by Bytes under a username of their own, or masked", { skip: !real }, async () => {
-  const board = async p => { await p.goto(base + "?p=board"); await p.waitForSelector(".l-rank .l-big"); }, save = async (p, name) => { await p.goto(base + "?p=settings"); await p.fill("#u-name", name); await p.click(".u-me [type=submit]"); };
-  const said = (p, t) => p.waitForFunction(t => document.querySelector("#u-msg")?.textContent.includes(t), t);
+  const board = async p => { await p.goto(base + "?p=board"); await p.waitForSelector(".l-rank .l-big"); }, save = async (p, name) => { await p.goto(base + "?p=settings"); await p.fill("#pf-name", name); await p.click("#pf [type=submit]"); };
+  const said = (p, t) => p.waitForFunction(t => [...document.querySelectorAll("#pf .pf-m")].some(m => m.textContent.includes(t)), t);
   const p = await open(); await p.goto(base); await signIn(p, "rio"); await p.waitForSelector(".x-bytes"); assert.equal(await p.textContent(".x-bytes b"), "0 Bytes");
   await p.goto(base + "?p=roadmap"); await p.click("#enroll"); await p.waitForSelector("#tdp-path:not([hidden]) [data-done]"); await p.locator("[data-done]").first().click(); await p.waitForSelector("#earned"); await p.waitForTimeout(1200);
   await board(p); assert.equal(await p.locator(".l-rank li").count(), +(await p.textContent(".l-rank .l-big")).match(/of (\d+)/)[1]); assert.match(await p.textContent(".l-rank .me span"), /^[A-Za-z0-9]{12,15} You$/);
-  await save(p, "no spaces"); await said(p, "without spaces"); await save(p, "Rio1"); await said(p, "You're Rio1 now"); await fits(p); await p.click("[data-shuffle]"); await p.locator("[data-av]").nth(3).click(); await shot(p, "username");
-  const q = await open(); await q.goto(base); await signIn(q, "sam"); await q.waitForSelector(".x-bytes"); await save(q, "rio1"); await said(q, "already has that one"); await save(q, "Sam1"); await said(q, "You're Sam1 now");
+  await save(p, "no spaces"); await said(p, "only letters and numbers"); await save(p, "Rio1"); await said(p, "Saved."); assert.equal(await p.textContent("summary .x-name"), "Rio1"); await fits(p); await p.click("[data-shuffle]"); await p.locator("[data-av]").nth(3).click(); await p.click("#pf [type=submit]"); await said(p, "Saved."); await shot(p, "username", { fullPage: true });
+  const q = await open(); await q.goto(base); await signIn(q, "sam"); await q.waitForSelector(".x-bytes"); await save(q, "rio1"); await said(q, "already has that one"); await save(q, "Sam1"); await said(q, "Saved.");
   await board(q); const mine = +(await q.textContent(".l-rank .l-big b")); assert.ok(mine > 1); await q.click('.l-rank a:has-text("Rio1")'); await q.waitForSelector(".r-who"); assert.match(await q.textContent(".r-who"), /Rio1.*16 Bytes/s); await shot(q, "reader");
   // Anonymous: the name is gone from the page and from the data, and nobody else can take it meanwhile.
   await p.goto(base + "?p=settings"); await p.click("#u-anon"); await said(p, "anonymous now"); await p.waitForTimeout(800);
@@ -287,6 +288,31 @@ test("everyone is ranked by Bytes under a username of their own, or masked", { s
   await board(q); assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator('.l-rank [aria-label="Anonymous reader"]').count() >= 1); await shot(q, "ranking");
   let lines; await env.withSecurityRulesDisabled(async c => { lines = (await getDocs(collection(c.firestore(), "ranking"))).docs.map(d => d.id + JSON.stringify(d.data())).join(); }); assert.ok(!/rio1/i.test(lines) && !lines.includes(await uidOf(p)));
   await save(q, "RIO1"); await said(q, "already has that one");
+  assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
+});
+
+test("the first sign-in asks who the reader is, and nothing opens before that", { skip: !real }, async () => {
+  const p = await open(); await p.goto(base + "?p=board"); await p.waitForSelector("#tdp-signin"); await person(p, "wren"); await p.click("#tdp-signin"); await p.waitForSelector(".pf-main form");
+  assert.equal(await p.locator(".tdp-bar").count(), 0); assert.equal(await p.inputValue("#pf-email"), "wren@example.com"); assert.match(await p.inputValue("#pf-name"), /^[A-Za-z0-9]{12,15}$/); await fits(p); await p.setViewportSize({ width: 1200, height: 900 });
+  await p.click("[type=submit]"); await p.waitForSelector("#pf-gender-m.bad"); assert.equal(await p.evaluate(() => document.activeElement.id), "pf-first");
+  await p.reload(); await p.waitForSelector(".pf-main form"); // still the same page
+  await p.fill("#pf-first", "Fay"); await p.check("[name=gender][value=woman]", { force: true }); assert.equal(await p.getAttribute('[data-who="woman"]', "aria-pressed"), "true"); assert.equal(await p.locator("[data-av]").count(), 12);
+  // A favourite stays while the rest is shuffled, and it is kept before anything is saved.
+  const like = await p.locator(".pf-pick [data-av]").nth(4).getAttribute("data-av"), favs = () => p.locator(".pf-favs [data-av]").evaluateAll(b => b.map(x => x.dataset.av)); await p.click(`.pf-pick [data-fav="${like}"]`); await p.click("[data-shuffle]"); await p.click("[data-shuffle]"); assert.deepEqual(await favs(), [like]); await fits(p); await p.waitForTimeout(300); await p.reload(); await p.waitForSelector(".pf-favs [data-av]"); assert.deepEqual(await favs(), [like]); await p.fill("#pf-first", "Fay"); await p.check("[name=gender][value=woman]", { force: true });
+  assert.ok((await p.locator("[data-av]").evaluateAll(b => b.map(x => x.dataset.av[2]))).every(c => c < "k")); await p.fill("#pf-mobile", "12"); await p.click("[type=submit]"); await p.waitForSelector("#pf-mobile-m.bad"); await p.fill("#pf-mobile", "+91 98765 43210");
+  await p.fill("#pf-name", "FayOne"); await p.waitForSelector('#pf-name-m:has-text("is free")'); await p.click("[type=submit]"); await p.waitForSelector(".l-rank"); await p.waitForTimeout(600); // the page asked for
+  const uid = await uidOf(p); let d; await env.withSecurityRulesDisabled(async c => { d = (await getDocs(collection(c.firestore(), "users", uid, "me"))).docs.find(x => x.id === "profile").data(); });
+  assert.deepEqual([d.first, d.last, d.gender, d.email, d.mobile], ["Fay", "", "woman", "", "+91 98765 43210"]);
+  await p.click("summary:has(.x-name)"); assert.match(await p.textContent(".x-who"), /FayOne.*Fay/s); await p.click('.x-set a:has-text("Your data")'); await p.waitForSelector("#b-save"); assert.equal(await p.locator("#pf-first").isVisible(), false);
+  // Settings shows one tab, the address names it, and what's typed in another tab stays.
+  const tab = t => p.click(`.st-tabs a:has-text("${t}")`), shown = () => p.locator(".st-body>section:visible").evaluateAll(s => s.map(x => x.id).join()); assert.equal(await p.locator(".st-tabs a").count(), 3); await fits(p);
+  await tab("Your profile"); assert.equal(await p.inputValue("#pf-first"), "Fay");
+  // The avatar that was saved is a favourite too. Trying one on isn't, and a heart takes one away.
+  const mine = await p.getAttribute('.pf-pick [data-av][aria-pressed=true]', "data-av"); assert.deepEqual(await favs(), [mine, like]); await p.locator(".pf-pick [data-av]").nth(2).click(); assert.equal((await favs()).length, 2); await p.click(`.pf-favs [data-av="${like}"]`); assert.equal(await p.getAttribute('.pf-pick [data-av][aria-pressed=true]', "data-av"), like); await p.click("#pf [type=submit]"); await p.waitForSelector('#pf-all-m:text-is("Saved.")'); assert.deepEqual(await favs(), [mine, like]); await p.click(`.pf-favs [data-fav="${mine}"]`); await p.waitForFunction(() => document.querySelectorAll(".pf-favs [data-av]").length === 1); await shot(p, "favs"); await p.fill("#pf-first", "Faye"); await tab("Theme"); assert.equal(await shown(), "st-theme"); assert.match(await p.textContent(".st-tabs a:first-child"), /Not saved/);
+  await p.goBack(); await p.goBack(); assert.equal(await shown(), "st-data"); await p.goForward(); await p.goForward(); assert.equal(await shown(), "st-theme"); assert.match(p.url(), /tab=theme/);
+  let asks = 0; p.on("dialog", x => { asks++; x.accept(); }); await p.check("[name=theme][value=focus]", { force: true }); await p.waitForFunction(() => document.documentElement.dataset.look === "focus" && document.querySelector(".st-tabs small")); assert.equal(asks, 0); assert.equal(await shown(), "st-theme");
+  await tab("Your profile"); assert.equal(await p.inputValue("#pf-first"), "Faye"); await p.click('.tdp-bar a[href="?p=notes"]:visible, .tdp-bar .x-menu:visible'); await p.waitForTimeout(300); if (!asks) await p.goto(base + "?p=notes"); assert.equal(asks, 1);
+  const q = await open(); await q.goto(base); await q.waitForSelector("#tdp-signin"); await person(q, "wren"); await q.click("#tdp-signin"); await q.waitForSelector(".tdp-bar"); // asked once, in any browser
   assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
 });
 
@@ -325,30 +351,34 @@ test("only the owner has issues: added, changed, closed and found by number", as
 });
 
 test("a roadmap for some people only: others don't see it, can ask, and get in when the owner says so", { skip: !real }, async () => {
-  const own = await open(), p = await open();
+  const own = await open(), p = await open(); let kept;
   try {
-    await own.goto(base); await signIn(own, "owner", "23267418"); await own.goto(base + "?p=settings"); const box = own.locator('[data-path="beginner"]'); await box.waitFor(); await shot(own, "settings", { fullPage: true });
-    await box.locator('input[value="some"]').check(); await box.locator("form").waitFor();
+    await own.goto(base); await signIn(own, "owner", "23267418"); await own.goto(base + "?p=settings&tab=roadmaps"); const box = own.locator('[data-path="beginner"]'); await box.waitFor(); await shot(own, "settings", { fullPage: true });
+    const save = async () => { await box.locator("[data-save]").click(); await box.locator('.n-msg:has-text("Saved.")').waitFor(); };
+    await box.locator('input[value="some"]').check(); await box.locator("form").waitFor(); assert.match(await box.textContent(), /Not saved yet/); await save(); assert.match(await box.textContent(), /Push to Dev and Go Live once/); assert.doesNotMatch(await box.textContent(), /key|npm/); await shot(own, "who");
+    // Saving gave every roadmap a lock of its own. Once the published files use it, nothing more is asked.
+    if (kept = locked) { locked = { ...kept }; for (const id of ["roadmap", "beginner"]) { let jwk; await env.withSecurityRulesDisabled(async c => { jwk = (await getDoc(doc(c.firestore(), "public/key-" + id))).data().jwk; }); locked[id + ".enc"] = await lock(id, readFileSync(`content/${id}.html`), JSON.parse(jwk)); } }
+    await own.reload(); await box.locator('.n-msg:text-is("Only you can see it.")').waitFor();
     await p.goto(base); await signIn(p, "oda", "77"); assert.equal(await p.locator('a[href^="?p=beginner"]').count(), 0); await p.goto(base + "?p=beginner"); await p.waitForSelector("#ask"); await shot(p, "ask"); await p.click("#ask"); await p.waitForSelector('#ask:has-text("Asked")');
     await own.reload(); await box.locator("[data-ok]").waitFor(); assert.match(await box.textContent(), /oda@example\.com/); await shot(own, "asked", { fullPage: true }); await box.locator("[data-ok]").click(); await box.locator('[data-del="77"]').waitFor();
     await p.goto(base + "?p=beginner"); await p.waitForSelector("#enroll");
     // By GitHub name: the account's number is what's kept.
-    await own.route("https://api.github.com/users/**", r => r.fulfill({ json: { id: 88, login: "pia" } })); await box.locator("[name=q]").fill("@pia"); await box.locator("[type=submit]").click(); await box.locator('[data-del="88"]').waitFor();
-    await box.locator('[data-del="77"]').click(); await box.locator('[data-del="77"]').waitFor({ state: "detached" }); await own.waitForFunction(() => !document.querySelector('[data-path="beginner"] [data-del]:disabled'));
+    await own.route("https://api.github.com/users/**", r => r.fulfill({ json: { id: 88, login: "pia" } })); await box.locator("[name=q]").fill("@pia"); await box.locator("form [type=submit]").click(); await box.locator('[data-del="88"]').waitFor(); await save();
+    await box.locator('[data-del="77"]').click(); await box.locator('[data-del="77"]').waitFor({ state: "detached" }); await save();
     await p.goto(base + "?p=beginner"); await p.waitForSelector("#ask");
     assert.deepEqual([...own.errs, ...p.errs], []);
-  } finally { await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "roadmaps/beginner"))); await own.context().close(); await p.context().close(); }
+  } finally { locked = kept || locked; await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), "roadmaps/beginner"))); await own.context().close(); await p.context().close(); }
 });
 
 test("a theme is kept for the next browser, and a backup puts progress back", { skip: !real }, async () => {
   const p = await open(); await p.goto(base); await reader(p, "pam"); const uid = await uidOf(p);
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: { w1d1: "2026-12-20" } }); await setDoc(doc(c.firestore(), "users", uid, "keywords", "k"), { name: "Kept", color: 1 }); });
-  await p.goto(base + "?p=settings"); const [file] = await Promise.all([p.waitForEvent("download"), p.click("#b-save")]), text = readFileSync(await file.path(), "utf8"); assert.match(file.suggestedFilename(), /^datastreak-[\d-]+\.json$/); assert.doesNotMatch(text, /example\.com/);
+  await p.goto(base + "?p=settings&tab=data"); const [file] = await Promise.all([p.waitForEvent("download"), p.click("#b-save")]), text = readFileSync(await file.path(), "utf8"); assert.match(file.suggestedFilename(), /^datastreak-[\d-]+\.json$/); assert.doesNotMatch(text, /example\.com/);
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), "users", uid, "roadmap", "progress"), { done: {} }); await deleteDoc(doc(c.firestore(), "users", uid, "keywords", "k")); });
   const put = (name, t) => p.setInputFiles("#b-file", { name, mimeType: "application/json", buffer: Buffer.from(t) });
   await put("x.json", '{"site":"else"}'); await p.waitForSelector('#tdp-msg:has-text("isn\'t a backup")'); await put("b.json", text); await p.click("[data-yes]"); await p.waitForSelector('#tdp-msg:has-text("Restored")');
   assert.deepEqual((await stored(uid, "roadmap"))[0].done, { w1d1: "2026-12-20" }); assert.equal((await stored(uid, "keywords"))[0].name, "Kept");
-  await p.check('[name=theme][value=trail]', { force: true }); await p.waitForFunction(() => document.documentElement.dataset.look === "trail"); await p.waitForTimeout(500);
+  await p.click('.st-tabs a:has-text("Theme")'); await p.check('[name=theme][value=trail]', { force: true }); await p.waitForFunction(() => document.documentElement.dataset.look === "trail"); await p.waitForTimeout(500);
   const q = await open(); await q.goto(base); await signIn(q, "pam"); await q.waitForFunction(() => document.documentElement.dataset.look === "trail"); assert.deepEqual([...p.errs, ...q.errs], []);
   await p.context().close(); await q.context().close();
 });

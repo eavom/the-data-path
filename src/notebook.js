@@ -17,7 +17,7 @@ export const colorDots = (name, at) => `<fieldset class="n-colors"><legend>Tag c
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 const when = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const linked = text => text.split(/(https:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((s, i) => i % 2 ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s)).join("");
-export const failed = e => e.code === "permission-denied" ? "Couldn't save. The site's privacy rules may need updating by the site owner." : "Couldn't save. Check your connection and try again.";
+export const failed = e => e.code === "permission-denied" ? "Couldn't save. Reload the page and try again." : "Couldn't save. Check your connection and try again.";
 
 export function openNotebook(db, uid) {
   const notesCol = collection(db, "users", uid, "notes"), tagsCol = collection(db, "users", uid, "keywords");

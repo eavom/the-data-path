@@ -95,10 +95,16 @@ test("issues belong to the owner, and can't be deleted or renumbered", async () 
 test("a reader's own settings are theirs, and only the known ones", async () => {
   const ann = as("ann", github("1")), bob = as("bob", github("2"));
   for (const name of ["look", "enrolled", "days"]) await assertSucceeds(setDoc(doc(ann, "users/ann/me", name), { a: 1 }));
-  await assertFails(setDoc(doc(ann, "users/ann/me/other"), {})); await assertFails(getDocs(collection(bob, "users/ann/me")));
+  await assertFails(setDoc(doc(ann, "users/ann/me/other"), {}));
+  const me = { first: "Ann", last: "", gender: "woman", email: "", mobile: "", done: 1, at: 1 }; await assertSucceeds(setDoc(doc(ann, "users/ann/me/profile"), me));
+  for (const bad of [{ ...me, gender: "x" }, { ...me, extra: 1 }, { ...me, first: "a".repeat(101) }, { ...me, mobile: 5 }]) await assertFails(setDoc(doc(ann, "users/ann/me/profile"), bad));
+  const code = "abcdefghij"; for (const fav of [[], [code], Array(60).fill(code)]) await assertSucceeds(setDoc(doc(ann, "users/ann/me/avatars"), { fav, at: 1 }));
+  for (const bad of [{ fav: ["<b>"], at: 1 }, { fav: Array(61).fill(code), at: 1 }, { fav: code, at: 1 }, { fav: [], at: 1, x: 1 }]) await assertFails(setDoc(doc(ann, "users/ann/me/avatars"), bad));
+  await assertFails(getDoc(doc(bob, "users/ann/me/avatars")));
+  await assertFails(getDoc(doc(bob, "users/ann/me/profile"))); await assertFails(getDoc(doc(as("own", github("23267418")), "users/ann/me/profile"))); await assertFails(getDocs(collection(bob, "users/ann/me")));
 });
 test("a ranking line belongs to whoever holds its key, an anonymous one says nothing but Bytes, and keys keep their owner to themselves", async () => {
-  const ann = as("ann", github("1")), bob = as("bob", github("2")), out = env.unauthenticatedContext().firestore(), hidden = "~abcdefghij0123456789", line = { bytes: 64, name: "Ann1", avatar: "abcdef" };
+  const ann = as("ann", github("1")), bob = as("bob", github("2")), out = env.unauthenticatedContext().firestore(), hidden = "~abcdefghij0123456789", line = { bytes: 64, name: "Ann1", avatar: "abcdefghij" };
   await assertSucceeds(getDoc(doc(ann, "names/-")));
   await assertFails(setDoc(doc(ann, "ranking/ann1"), line)); // not hers yet
   await assertSucceeds(setDoc(doc(ann, "names/ann1"), { uid: "ann" })); await assertSucceeds(setDoc(doc(ann, "ranking/ann1"), line));

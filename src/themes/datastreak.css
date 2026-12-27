@@ -13,6 +13,7 @@ html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-n
 .ds-brand{display:flex;align-items:center;gap:11px;color:#fff;font:600 20px/1 var(--t-head);letter-spacing:-.05em;text-decoration:none}
 .ds-brand svg,.ds-word svg{flex:none}
 .x-list a{color:#d5dce4;font-weight:500}.x-list a:hover{background:#ffffff1c;color:#fff}.x-list a[aria-current]{background:#fff;color:var(--top)}
+html #site .x-me summary .x-name{color:#7fe3d2}
 #site .tdp-bar :is(a,summary,button):focus-visible{outline-color:#8fb8ff}
 .tdp-main{padding-top:clamp(28px,5vh,52px)}
 .ds-home{max-width:1180px}

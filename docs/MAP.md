@@ -21,13 +21,15 @@ Read this first, then open only the files a change needs. Every file starts with
 | DataStreak inside a roadmap | `src/themes/datastreak-path.js` and `.css`: they regroup what the roadmap's own page drew, and never change its ids or what it saves |
 | The home page | the theme's `home(ui)`; there is no other one |
 | Learning Board | `src/pages/board.js`, `src/streak.js`, `src/bytes.js` |
-| Username, avatar, anonymous mode | `src/username.js` (the form in Settings), `src/avatar.js`, `src/pages/reader.js` (what others open) |
+| Profile, username, anonymous mode | `src/profile.js` (the form in Settings and the page after the first sign-in), `src/pages/reader.js` (what others open) |
+| Avatars | `src/avatar.js`: people drawn from ten parts, one letter each |
 | The ranking | `src/ranking.js` (what's sent and read), `ranking()` in `src/pages/board.js` |
 | A roadmap's page around its content | `src/pages/path.js`, `src/dress-path.js` |
 | What counts as done | `src/units.js` (days and weeks), `src/progress.js` (reads all roadmaps) |
 | Notes and tags | `src/notebook.js` (data, form, list), `src/tag-field.js`, `src/take-note.js` (right-click), `src/pages/notes.js` |
 | Search | `src/search.js` |
-| Settings, backups, who sees what | `src/pages/settings.js`, `src/backup.js`, `src/access.js` |
+| The menu under the avatar | `ui.account()` in `src/shell.js`, `settingsNav()` in `src/nav.js`; every theme uses them |
+| Settings (one tab at a time, `?p=settings&tab=…`, names in `src/nav.js`), backups, who sees what | `src/pages/settings.js`, `src/backup.js`, `src/access.js` |
 | Issues | `src/pages/issues.js`, `src/issues.js`, and in Local `tools/local/keep.mjs` |
 | Dev's and Local's pill | `src/pill.js`, `src/env.js`, `tools/local/boot.js` |
 | The notice while Live changes | `src/update.js`, `src/keep.js` |
@@ -43,6 +45,8 @@ Read this first, then open only the files a change needs. Every file starts with
 | `users/{uid}/notes`, `/keywords` | notes, and tags (called keywords) | that reader |
 | `users/{uid}/me/look`, `/enrolled`, `/days` | theme, enrolments, days studied | that reader |
 | `users/{uid}/me/public` | username, avatar, anonymous or not, and the keys of the two rows below | that reader |
+| `users/{uid}/me/profile` | first and last name, gender, mobile, an email address GitHub didn't give; `done` opens the site | that reader, not even the owner |
+| `users/{uid}/me/avatars` | favourite avatars, at most 60 | that reader |
 | `names/{key}` | whose key it is; this keeps usernames unique | only its owner reads it |
 | `ranking/{key}` | Bytes, username, avatar; for an anonymous reader only Bytes, under a random key | everyone signed in |
 | `roadmaps/{id}` | who may see it: `all`, `me` or `some` with GitHub ids; missing means `all` | owner writes |
@@ -53,6 +57,10 @@ Read this first, then open only the files a change needs. Every file starts with
 | `site/live` | the release Live shows | owner writes |
 
 Bytes and streaks are counted from progress each time. Only the total is stored, in `ranking`, for others to see. The browser counts it, so a reader could send a false one.
+
+## Locks
+
+Roadmap files are public but locked. Saving who sees a roadmap gives every roadmap a key of its own (`ownKeys()` in `src/access.js`). Local locks `paths/*.enc` with it, at the latest during Push to Dev. Once Live publishes such files, `firestore.rules` alone decides who gets the key, so a change needs only Save. Files published before that open with the shared key, which every signed-in reader could have saved.
 
 ## Rules that keep it working
 
