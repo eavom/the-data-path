@@ -1,0 +1,11 @@
+/* Local's bar. Green, so it can't be taken for Dev's plum one. */
+.tdp-local{position:sticky;top:0;z-index:30;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:49px;padding:5px max(4vw,16px);background:#0d4a36;color:#fff;font:15px/1.35 Inter,system-ui,sans-serif}
+.tdp-local>b{font-size:13px;line-height:1;padding:5px 8px;border-radius:5px;background:#fff;color:#0d4a36}
+.tdp-local p{flex:0 1 auto;margin:0;max-width:80ch}
+.tdp-local div{display:flex;gap:8px}
+.tdp-local button{font:600 15px Inter,system-ui,sans-serif;min-height:38px;padding:5px 14px;border-radius:8px;border:1px solid #6fa892;background:transparent;color:#fff;cursor:pointer}
+.tdp-local button.main{background:#fff;color:#0d4a36;border-color:#fff}
+.tdp-local button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tdp-local ul{flex:1 0 100%;margin:0;padding:6px 0 8px;list-style:none;font:14px/1.5 ui-monospace,Consolas,monospace;max-height:30dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+.tdp-local ul[hidden]{display:none}
+@media(max-width:560px){.tdp-ondev{--dev-h:var(--dev-full,49px)!important}.tdp-local{padding-inline:12px}}

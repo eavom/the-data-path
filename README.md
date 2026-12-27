@@ -31,11 +31,23 @@ A change to `firestore.rules` on `main` is published to Firebase by GitHub Actio
 
 `npm install`, `npx playwright install chromium`, then `npm test`. It needs Java and runs the rules and the site against local Firebase emulators. The tests that open the real paths only run when `content/` holds them. GitHub's own sign-in window can't run against the emulators, so check that part on the live site.
 
+## Local
+
+Local runs the site on your own computer, before anything goes to GitHub. It needs [Node.js](https://nodejs.org).
+
+- **Start it:** double-click `start-local.cmd` on Windows, or run `npm ci --omit=dev` once and then `npm start`. It opens `http://localhost:5317`. Close its window to stop it.
+- **Change something:** save a file in `src/` or `content/`, and the open page loads the new version. Nothing is committed or pushed. The green bar counts the changed files.
+- **Push to Dev:** the button in that bar lists the files, asks once, then commits them, takes in what's new on GitHub, makes the release and pushes it, under the branch that's checked out. `npm run to-dev` does the same. If any of it fails, nothing changes on Dev and your changes are still there, uncommitted.
+- **Same account and data:** you sign in with GitHub as usual. Progress and notes are the ones Dev and Live use.
+- **Only your computer can open it**, and it can't go live. Live still comes from Dev.
+
+`tools/local.mjs` is the server and `tools/local/` draws the bar. The site's own code doesn't know about Local.
+
 ## Dev and Live
 
 Both are served from this repository and share sign-in, progress and notes. `/` is Live and `/dev/` is Dev. Each shows one release, a folder in `releases/` that never changes once it's made.
 
-- **Change something:** `npm run release` builds the site and points Dev at it through `dev.json`. Commit and push. Live doesn't change.
+- **Change something:** use Local's **Push to Dev**, or do its steps by hand: `npm run release` builds the site and points Dev at it through `dev.json`. Commit and push. Live doesn't change.
 - **Branches:** the owner picks a branch in Dev's header, or opens `/dev/?branch=name`. `npm run release` publishes the branch that's checked out. GitHub Pages serves `main` only, so another branch's release is written to a checkout of `main` in `.main/`; push both. `boot.js`, the HTML pages and `firestore.rules` always come from `main`. A deleted branch leaves the list at the next release. On any branch but `main`, Dev offers **Merge to main**: it asks GitHub for a one-time key, then creates the ref `merge-into-main/<branch>`, and `.github/workflows/merge-branch.yml` merges the branch, builds `main`'s release and puts it on Dev. Live doesn't change.
 - **Go live:** only from `main`. The owner presses Go Live in Dev, which writes the release's id to `site/live` in Firestore. Or run `npm run go-live`, then commit and push `live.json`. The later of the two counts. `npm run go-live -- <id>` puts an older release back.
 - **Designs:** `src/design.js` and `src/design.css` each name one file in `src/designs/`, which has the header, the home page, the sign-in page and the look of everything else. A design branch changes only those two lines and adds its own files.
