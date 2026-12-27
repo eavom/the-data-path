@@ -1,0 +1,33 @@
+/* The environment's pill and its card (pill.js): purple on Dev, green on Local. It sits above "Add a note" where a page has that button, and beside the notes when they're open. */
+.tdp-pin{--g:light-dark(#ece0fb,#352050);--gi:light-dark(#40206f,#eadcff);--gl:light-dark(#7443bd,#b08be8);position:fixed;z-index:14;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;justify-items:end;gap:10px;font:15px/1.45 Inter,system-ui,sans-serif;color:var(--gi);text-align:left}
+body:has(#tdp-pill:not([hidden])) .tdp-pin{bottom:76px}
+@media(min-width:700px){.tdp-side .tdp-pin{right:436px}}
+.tdp-pin button{font:600 15px Inter,system-ui,sans-serif;cursor:pointer}
+.tdp-pin .tp-tag{display:flex;align-items:center;gap:7px;min-height:40px;max-width:calc(100vw - 32px);padding:6px 16px;border:1.5px solid var(--gl);border-radius:99px;background:var(--g);color:inherit;font-weight:500;box-shadow:0 2px 10px #0002}
+.tdp-pin .tp-tag::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--gl)}
+.tdp-pin .tp-tag b{font-weight:700}
+.tdp-pin .tp-tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tdp-pin .tp-tag:hover{background:color-mix(in srgb,var(--gl) 22%,var(--g))}
+.tdp-pin[data-kind=bad]{--g:light-dark(#ffe3dc,#4d1e14);--gi:light-dark(#7a1c08,#ffd9cf);--gl:light-dark(#d2452a,#f0745a)}
+.tdp-pin .tp-panel{position:relative;box-sizing:border-box;width:min(340px,calc(100vw - 32px));border:1px solid light-dark(#dfe4e2,#343b39);border-radius:18px;background:light-dark(#fff,#15181b);color:light-dark(#14181a,#eceff0);box-shadow:0 8px 30px #0003}
+.tdp-pin .tp-panel::before{content:"";position:absolute;left:-1px;top:18px;height:52px;width:4px;border-radius:2px;background:var(--gl)}
+.tdp-pin .tp-top{padding:18px 18px 18px 24px}
+.tdp-pin p{margin:0}
+.tdp-pin ul{margin:12px 0 0;padding:0;list-style:none;font:13.5px/1.6 ui-monospace,Consolas,monospace;max-height:34dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+.tdp-pin .tp-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tdp-pin .tp-acts:empty{display:none}
+.tdp-pin .tp-panel button{min-height:44px;padding:8px 20px;border-radius:99px;border:1.5px solid light-dark(#c3cac7,#48504d);background:transparent;color:inherit}
+.tdp-pin .tp-panel button.tp-main{background:light-dark(#7443bd,#c3a3f5);border-color:transparent;color:light-dark(#fff,#24103f)}
+.tdp-pin .tp-panel button.tp-main:hover{background:light-dark(#6335a8,#d2b8fa)}
+/* One big number or name, with its button beside it. */
+.tdp-pin .tp-card{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.tdp-pin .tp-card p{display:grid;gap:4px;min-width:0;font-size:14px;line-height:1.35;color:light-dark(#4d5754,#aab4b1)}
+.tdp-pin .tp-card p b{font-size:38px;line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:light-dark(#14181a,#eceff0)}
+.tdp-pin .tp-card p b.tp-word{font-size:21px;line-height:1.2;letter-spacing:0;overflow-wrap:anywhere}
+.tdp-pin .tp-card .tp-acts{flex:none;margin:0}
+.tdp-pin .tp-more{display:flex;align-items:center;gap:14px;padding:12px 18px 12px 24px;border-top:1px solid light-dark(#dfe4e2,#343b39)}
+.tdp-pin label{flex:1;display:flex;align-items:center;gap:10px;min-width:0;margin:0;font-size:14px;color:light-dark(#4d5754,#aab4b1)}
+.tdp-pin :is(select,input){box-sizing:border-box;flex:1;min-width:0;width:100%;min-height:40px;margin:0;padding:6px 10px;border:1px solid light-dark(#8d9693,#69726f);border-radius:10px;background:light-dark(#fff,#1d2124);color:light-dark(#14181a,#eceff0);font:600 15px Inter,system-ui,sans-serif;text-overflow:ellipsis}
+.tdp-pin p input{margin-top:10px}
+.tdp-pin .tp-panel #tdp-env{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px;border:0;border-radius:8px}
+.tdp-pin [hidden]{display:none}
+.tdp-pin :is(button,select,input):focus-visible{outline:3px solid light-dark(#1c64d9,#8fb6ff);outline-offset:2px}

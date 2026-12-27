@@ -1,26 +1,2 @@
-/* Local's pill. Green; it sits above "Add a note" where a page has that button, and beside the notes when they're open. */
-.tdp-local{--g:light-dark(#d8f3e3,#143f2d);--gi:light-dark(#0b4a31,#d2f5e1);--gl:light-dark(#2e9e5b,#3fae72);position:fixed;z-index:14;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:grid;justify-items:end;gap:10px;font:15px/1.45 Inter,system-ui,sans-serif;color:var(--gi)}
-body:has(#tdp-pill:not([hidden])) .tdp-local{bottom:76px}
-@media(min-width:700px){.tdp-side .tdp-local{right:436px}}
-.tdp-local button{font:600 15px Inter,system-ui,sans-serif;cursor:pointer}
-.tdp-local .tag{display:flex;align-items:center;gap:7px;min-height:40px;padding:6px 16px;border:1.5px solid var(--gl);border-radius:99px;background:var(--g);color:inherit;font-weight:500;box-shadow:0 2px 10px #0002}
-.tdp-local .tag::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--gl)}
-.tdp-local .tag b{font-weight:700}
-.tdp-local .tag:hover{background:color-mix(in srgb,var(--gl) 22%,var(--g))}
-.tdp-local[data-kind=bad]{--g:light-dark(#ffe3dc,#4d1e14);--gi:light-dark(#7a1c08,#ffd9cf);--gl:light-dark(#d2452a,#f0745a)}
-.tdp-local .panel{box-sizing:border-box;width:min(380px,calc(100vw - 32px));padding:18px;border:1.5px solid var(--gl);border-radius:18px;background:light-dark(#fff,#15181b);color:light-dark(#14181a,#eceff0);box-shadow:0 8px 30px #0003}
-.tdp-local .panel[hidden],.tdp-local ul[hidden]{display:none}
-.tdp-local p{margin:0}
-.tdp-local ul{margin:12px 0 0;padding:0;list-style:none;font:13.5px/1.6 ui-monospace,Consolas,monospace;max-height:34dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
-.tdp-local .panel div{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tdp-local .panel div:empty{display:none}
-.tdp-local .panel button{min-height:42px;padding:7px 18px;border-radius:99px;border:1.5px solid light-dark(#c3cac7,#48504d);background:transparent;color:inherit}
-.tdp-local .panel button.main{background:light-dark(#0f6b45,#3fae72);border-color:transparent;color:light-dark(#fff,#062416)}
-/* Something to send: one big number, with the push beside it. */
-.tdp-local .card{position:relative;display:flex;align-items:center;gap:28px;width:auto;max-width:calc(100vw - 32px);padding:16px 18px 16px 24px;border:1px solid light-dark(#dfe4e2,#343b39)}
-.tdp-local .card::before{content:"";position:absolute;left:-1px;top:18px;bottom:18px;width:4px;border-radius:2px;background:var(--gl)}
-.tdp-local .card p{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.35;color:light-dark(#4d5754,#aab4b1)}
-.tdp-local .card p b{font-size:38px;line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:light-dark(#14181a,#eceff0)}
-.tdp-local .panel.card div{flex:none;margin:0}
-.tdp-local .panel.card button.main{min-height:44px;padding:8px 22px;background:light-dark(#7443bd,#c3a3f5);color:light-dark(#fff,#24103f)}
-.tdp-local .panel.card button.main:hover{background:light-dark(#6335a8,#d2b8fa)}
-.tdp-local button:focus-visible{outline:3px solid light-dark(#1c64d9,#8fb6ff);outline-offset:2px}
+/* Local's pill is Dev's (src/pill.css), in green. */
+.tdp-pin.tdp-local:not([data-kind=bad]){--g:light-dark(#d8f3e3,#143f2d);--gi:light-dark(#0b4a31,#d2f5e1);--gl:light-dark(#2e9e5b,#3fae72)}

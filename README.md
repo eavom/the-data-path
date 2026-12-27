@@ -37,18 +37,21 @@ Local runs the site on your own computer, before anything goes to GitHub. It nee
 
 - **Start it:** double-click `start-local.cmd` on Windows, or run `npm ci --omit=dev` once and then `npm start`. It opens `http://localhost:5317`. Close its window to stop it.
 - **Change something:** save a file in `src/` or `content/`, and the open page loads the new version. Nothing is committed or pushed. The green pill at the bottom right counts the changed files.
-- **Push to Dev:** press the pill, then **Push →**. It lists the files, asks once, then commits them, takes in what's new on GitHub, makes the release and pushes it, under the branch that's checked out. `npm run to-dev` does the same. If any of it fails, nothing changes on Dev and your changes are still there, uncommitted.
+- **Branches:** press the pill and pick one, or make a new one. Work stays on the branch it was made on: it's committed there, on this computer, when another is picked. An older branch gets `main`'s newest changes when it's opened. A new branch takes along what isn't committed yet.
+- **On `main`, Push to Dev:** it lists the files, asks once, then commits them, takes in what's new on GitHub, makes the release and pushes it. `npm run to-dev` does the same. If any of it fails, nothing changes on Dev and your changes are still there.
+- **On any other branch, Push to main:** it puts the branch into `main` on this computer. Nothing goes to GitHub. Open `main` to push it to Dev.
 - **Same account and data:** you sign in with GitHub as usual. Progress and notes are the ones Dev and Live use.
 - **Only your computer can open it**, and it can't go live. Live still comes from Dev.
 
-`tools/local.mjs` is the server and `tools/local/` draws the pill. The site's own code doesn't know about Local.
+`tools/local.mjs` is the server, `tools/git.mjs`, `branch.mjs` and `to-dev.mjs` do the git work, and `tools/local/` adds the pill, which is Dev's own (`src/pill.js`). The rest of the site doesn't know about Local.
 
 ## Dev and Live
 
 Both are served from this repository and share sign-in, progress and notes. `/` is Live and `/dev/` is Dev. Each shows one release, a folder in `releases/` that never changes once it's made.
 
-- **Change something:** use Local's **Push to Dev**, or do its steps by hand: `npm run release` builds the site and points Dev at it through `dev.json`. Commit and push. Live doesn't change.
-- **Branches:** the owner picks a branch in Dev's header, or opens `/dev/?branch=name`. `npm run release` publishes the branch that's checked out. GitHub Pages serves `main` only, so another branch's release is written to a checkout of `main` in `.main/`; push both. `boot.js`, the HTML pages and `firestore.rules` always come from `main`. A deleted branch leaves the list at the next release. On any branch but `main`, Dev offers **Merge to main**: it asks GitHub for a one-time key, then creates the ref `merge-into-main/<branch>`, and `.github/workflows/merge-branch.yml` merges the branch, builds `main`'s release and puts it on Dev. Live doesn't change.
+- **Change something:** use Local's **Push to Dev**, or do its steps by hand on `main`: `npm run release` builds the site and points Dev at it through `dev.json`. Commit and push. Live doesn't change.
+- **Only `main` goes to Dev, and only `main` goes Live.** `npm run release`, `to-dev` and `go-live` refuse any other branch.
+- **Branches:** the owner picks a branch in Dev's pill, or opens `/dev/?branch=name`. Only branches released before this rule are there, as they were then. Dev offers **Push to main** on them: it asks GitHub for a one-time key, then creates the ref `merge-into-main/<branch>`, and `.github/workflows/merge-branch.yml` merges the branch, builds `main`'s release and puts it on Dev. Live doesn't change. A deleted branch leaves the list at the next release.
 - **Go live:** only from `main`. The owner presses Go Live in Dev, which writes the release's id to `site/live` in Firestore. Or run `npm run go-live`, then commit and push `live.json`. The later of the two counts. `npm run go-live -- <id>` puts an older release back.
 - **Designs:** `src/design.js` and `src/design.css` each name one file in `src/designs/`, which has the header, the home page, the sign-in page and the look of everything else. A design branch changes only those two lines and adds its own files.
 - **While Live changes:** open pages fetch the new files, cover themselves with a notice, let saves finish, keep unfinished work and reload. If any of that fails, the page is given back and tries again later.

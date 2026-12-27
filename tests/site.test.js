@@ -252,6 +252,8 @@ test("search finds paths and notes, and opens the exact place", { skip: !real },
 
 test("Dev's release matches the source", () => { assert.equal(CUR, releaseId(), "run npm run release"); });
 
+const pin = async p => { if (await p.isHidden(".tdp-pin .tp-panel")) await p.click(".tdp-pin .tp-tag"); };
+const act = (p, t) => p.click(`.tdp-pin .tp-acts button:text-is("${t}")`);
 const branch = (name, letter) => { const d = JSON.parse(files["dev.json"]), id = letter.repeat(10); (d.branches ??= { main: { id: d.id, at: d.at } })[name] = { id, at: Date.now() }; files["dev.json"] = JSON.stringify(d); return id; };
 const deploy = (env, letter) => { const id = letter.repeat(10); files[env + ".json"] = JSON.stringify({ id, at: Date.now() }); return id; };
 const release = p => p.evaluate(() => window.TDP_BOOT.id);
@@ -262,7 +264,7 @@ test("Live stops everyone for an upgrade, keeps their unfinished work, and never
   const p = await open();
   try {
     await p.goto(base); await signIn(p, "joe"); await p.goto(base + "?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
-    assert.equal(await p.locator("#tdp-env,#tdp-dev,.tdp-devmark,.tdp-ondev").count(), 0);
+    assert.equal(await p.locator("#tdp-env,.tdp-pin").count(), 0);
     await p.fill("#code", "SELECT half"); await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "half written"); await p.fill("#tdp-drawer [data-f=name]", "Draft");
     const a = deploy("live", "a"); await back(p); await p.waitForSelector("#tdp-up"); await shot(p, "upgrading");
     assert.ok(await p.evaluate(() => [...document.body.children].every(e => e.id === "tdp-up" || e.inert)));
@@ -307,11 +309,11 @@ test("the owner switches to Dev and takes it Live; nobody else can", { skip: !re
     await p.click(".d-close"); await tap(p, "#tdp-env"); await p.waitForURL(base + "dev/?p=roadmap#projects"); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(await release(p), id); assert.match(await p.title(), /^Dev · /); assert.equal(await p.getAttribute("#tdp-env", "aria-checked"), "true");
     await p.click("#tdp-pill"); assert.equal(await p.inputValue("#tdp-drawer [data-f=text]"), "across"); await p.click("#tdp-drawer [data-nb=cancel]"); await p.click(".d-close");
-    await shot(p, "dev"); await p.evaluate(() => scrollTo(0, 900)); await shot(p, "dev-scrolled"); await p.evaluate(() => scrollTo(0, 0)); await p.click("#tdp-go button"); await shot(p, "dev-confirm"); await fits(p); await shot(p, "dev-phone"); await p.setViewportSize({ width: 1200, height: 850 });
-    await p.click("#tdp-dev button:has-text('Yes, go live')");
+    await shot(p, "dev"); await p.evaluate(() => scrollTo(0, 900)); await shot(p, "dev-scrolled"); await p.evaluate(() => scrollTo(0, 0)); assert.equal(await p.isVisible(".tdp-pin .tp-panel"), false); await p.click(".tdp-pin .tp-tag"); await shot(p, "dev-open"); await act(p, "Go Live →"); await shot(p, "dev-confirm"); await fits(p); await shot(p, "dev-phone"); await p.setViewportSize({ width: 1200, height: 850 });
+    await act(p, "Yes, go live");
     // The other reader is told at once, without doing anything.
     await other.waitForSelector("#tdp-up"); await onRelease(other, id); assert.equal(await other.locator("#tdp-env").count(), 0);
-    await p.click("#tdp-dev button:has-text('Open Live')"); await p.waitForURL(base); await onRelease(p, id);
+    await act(p, "Open Live"); await p.waitForURL(base); await onRelease(p, id);
 
     // Later work reaches Dev only, and the page there offers it.
     const next = deploy("dev", "e"); await tap(p, "#tdp-env"); await onRelease(p, next); await p.waitForSelector(".tdp-acct"); await shot(p, "dev-home"); await p.keyboard.press("Tab"); const last = deploy("dev", "f"); await back(p); await p.click("#tdp-new button"); await onRelease(p, last);
@@ -330,14 +332,14 @@ test("the owner views any branch on Dev and merges it into main; only main can g
     await p.goto(base); const main = deploy("dev", "a"), trial = branch("new-look/<b>", "b"); await signIn(p, "owner", "23267418"); await p.goto(base + "dev/?p=beginner#step-select"); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(await release(p), main); assert.deepEqual(await p.locator("#tdp-branch option").allTextContents(), ["main", "new-look/<b>"]);
     await p.click("#tdp-pill"); await p.fill("#tdp-drawer [data-f=text]", "between branches"); await p.click(".d-close");
-    await p.selectOption("#tdp-branch", "new-look/<b>"); await onRelease(p, trial); await p.waitForSelector("#tdp-pill:not([hidden])");
+    await pin(p); await p.selectOption("#tdp-branch", "new-look/<b>"); await onRelease(p, trial); await p.waitForSelector("#tdp-pill:not([hidden])");
     assert.equal(p.url(), base + "dev/?p=beginner#step-select"); await p.click("#tdp-pill"); assert.equal(await p.inputValue("#tdp-drawer [data-f=text]"), "between branches"); await p.click("#tdp-drawer [data-nb=cancel]"); await p.click(".d-close");
     await shot(p, "branch"); await p.evaluate(() => scrollTo(0, 700)); await shot(p, "branch-scrolled"); await p.evaluate(() => scrollTo(0, 0));
     await fits(p); await shot(p, "branch-phone"); await p.setViewportSize({ width: 1200, height: 850 });
     // Another branch's news doesn't matter here; this branch's does.
     deploy("dev", "c"); branch("new-look/<b>", "b"); await back(p); await p.waitForTimeout(500); assert.equal(await p.locator("#tdp-new").count(), 0);
     // It can't go live. It can go to main, which GitHub does; Live stays as it is.
-    assert.deepEqual(await p.locator("#tdp-go button").allTextContents(), ["Merge to main"]);
+    await p.click(".tdp-pin .tp-tag"); assert.deepEqual(await p.locator(".tdp-pin .tp-acts button").allTextContents(), ["Push to main →"]);
     const asked = []; let fail = true; await p.route("https://api.github.com/**", r => {
       const q = r.request(), at = new URL(q.url()).pathname.replace("/repos/eavom/the-data-path", ""), json = (o, status = 200) => r.fulfill({ status, headers: { "access-control-allow-origin": "*" }, json: o });
       if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type,accept" } });
@@ -347,13 +349,13 @@ test("the owner views any branch on Dev and merges it into main; only main can g
       return json({ workflow_runs: fail ? [{ conclusion: "failure" }] : [] });
     });
     const was = files["live.json"];
-    await p.click("#tdp-go button"); assert.match(await p.textContent("#tdp-dev p"), /"new-look\/<b>" Dev's main. Live doesn't change/); await shot(p, "branch-confirm");
-    await p.click("#tdp-dev button:has-text('Cancel')"); await p.click("#tdp-go button"); await p.click("#tdp-dev button:has-text('Yes, merge to main')");
-    await p.waitForSelector("#tdp-dev p:has-text(\"Main didn't change. GitHub couldn't merge it\")"); fail = false; asked.length = 0; await p.click("#tdp-dev button:has-text('Try again')");
-    await p.waitForSelector("#tdp-dev p:has-text(\"Dev's main now has\")"); await shot(p, "branch-merged");
+    await act(p, "Push to main →"); assert.match(await p.textContent(".tdp-pin p"), /"new-look\/<b>" into Dev's main. Live doesn't change/); await shot(p, "branch-confirm");
+    await act(p, "Cancel"); await act(p, "Push to main →"); await act(p, "Yes, push to main");
+    await p.waitForSelector(".tdp-pin p:has-text(\"Main didn't change. GitHub couldn't merge it\")"); fail = false; asked.length = 0; await act(p, "Try again");
+    await p.waitForSelector(".tdp-pin p:has-text(\"Dev's main now has\")"); await shot(p, "branch-merged");
     assert.deepEqual(asked[1], ["POST", "/git/refs", { ref: "refs/heads/merge-into-main/new-look/<b>", sha: "5ha" }]); assert.equal(files["live.json"], was);
-    await p.click("#tdp-dev button:has-text('View main')"); await onRelease(p, trial); await p.waitForSelector("#tdp-go button:has-text('Go Live')"); assert.equal(await p.inputValue("#tdp-branch"), "main");
-    await p.selectOption("#tdp-branch", "new-look/<b>"); await p.waitForSelector("#tdp-go:has-text('Same as main')"); deploy("dev", "c");
+    await act(p, "View main"); await onRelease(p, trial); await p.waitForSelector(".tdp-pin button:has-text('Go Live')", { state: "attached" }); assert.equal(await p.inputValue("#tdp-branch"), "main");
+    await pin(p); await p.selectOption("#tdp-branch", "new-look/<b>"); await p.waitForSelector(".tdp-pin p:has-text('main has this version too')", { state: "attached" }); deploy("dev", "c");
     // A link can name the branch, and a branch that's gone gives main.
     await p.goto(base + "dev/?branch=main"); await onRelease(p, "c".repeat(10)); assert.equal(p.url(), base + "dev/");
     await p.goto(base + "dev/?branch=gone"); await onRelease(p, "c".repeat(10)); assert.equal(await p.inputValue("#tdp-branch"), "main");
@@ -362,10 +364,10 @@ test("the owner views any branch on Dev and merges it into main; only main can g
   } finally { files = {}; await p.context().close(); }
 });
 
-test("a branch's release leaves main's alone, and deleted branches drop off", () => {
-  const one = withRelease({ id: "m", at: 1, recent: ["m"] }, "x", "r1", 2, ["main", "x"]);
-  assert.deepEqual(one, { id: "m", at: 1, branches: { main: { id: "m", at: 1 }, x: { id: "r1", at: 2 } }, recent: ["r1", "m"] });
-  assert.deepEqual(withRelease(one, "main", "m2", 3, ["main"]), { id: "m2", at: 3, branches: { main: { id: "m2", at: 3 } }, recent: ["m2", "r1", "m"] });
+test("only main is released; branches keep the release they have, and deleted ones drop off", () => {
+  const dev = { id: "m", at: 1, branches: { main: { id: "m", at: 1 }, x: { id: "r1", at: 2 } }, recent: ["r1", "m"] };
+  assert.deepEqual(withRelease(dev, "m2", 3, ["main", "x"]), { id: "m2", at: 3, branches: { main: { id: "m2", at: 3 }, x: { id: "r1", at: 2 } }, recent: ["m2", "r1", "m"] });
+  assert.deepEqual(withRelease(dev, "m2", 3, ["main"]).branches, { main: { id: "m2", at: 3 } });
 });
 
 test("progress names the next thing on each path", { skip: !real }, async () => {

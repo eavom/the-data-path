@@ -1,68 +1,84 @@
 // Local's stand-in for boot.js: starts the site from the files on this computer and adds a pill at the bottom right.
-// The app takes itself for Live, so everything but the pill is what readers would get. The pill opens a panel with Push to Dev.
+// The app takes itself for Live, so everything but the pill is what readers would get. The pill is Dev's own (src/pill.js), in green.
 (() => {
-  const root = new URL(".", document.currentScript.src).href, dev = "https://eavom.github.io/the-data-path/dev/";
+  const root = new URL(".", document.currentScript.src).href, dev = "https://eavom.github.io/the-data-path/dev/", NEW = "\n"; // no branch can be called that
   const add = (tag, props) => new Promise((ok, no) => { const e = Object.assign(document.createElement(tag), props); e.onload = ok; e.onerror = no; document.head.append(e); });
   const state = async () => (await fetch(root + "local/state", { cache: "no-store" })).json();
-  const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  let id = "", touched = false, busy = false, drawn = "";
-  for (const e of ["keydown", "input"]) addEventListener(e, x => { if (!x.target.closest?.(".tdp-local")) touched = true; }, { capture: true, passive: true });
+  let id = "", touched = false, pill, now = "main";
+  for (const e of ["keydown", "input"]) addEventListener(e, x => { if (!x.target.closest?.(".tdp-pin")) touched = true; }, { capture: true, passive: true });
 
-  const text = el("p", { role: "status" }), acts = el("div"), list = el("ul", { hidden: true }), panel = el("div", { className: "panel", id: "tdp-local-panel", hidden: true }, text, list, acts);
-  const tag = el("button", { type: "button", className: "tag" }), box = el("section", { className: "tdp-local" }, panel, tag);
-  box.setAttribute("aria-label", "Local version"); tag.setAttribute("aria-controls", panel.id); tag.setAttribute("aria-expanded", "false");
-  const open = on => { panel.hidden = !on; tag.setAttribute("aria-expanded", on); };
-  tag.addEventListener("click", () => open(panel.hidden));
-  // While something is being sent, a stray click doesn't hide it.
-  addEventListener("pointerdown", e => { if (!busy && !box.contains(e.target)) open(false); });
-  addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { open(false); tag.focus(); } });
-  // label: what the closed pill says after "Local". kind: "", "new" (something to send or load) or "bad". t: a sentence, or [number, words] for the card with the big number.
-  const show = (label, kind, t, buttons = [], files = []) => {
-    const now = JSON.stringify([label, kind, t, buttons.map(b => b[0]), files]); if (now === drawn) return; drawn = now;
-    tag.replaceChildren(el("b", { textContent: "Local" }), label); box.dataset.kind = kind;
-    const card = Array.isArray(t); panel.classList.toggle("card", card);
-    text.replaceChildren(...(card ? [el("b", { textContent: t[0] }), " ", el("span", { textContent: t[1] })] : [t])); list.hidden = !files.length; list.replaceChildren(...files.map(f => el("li", { textContent: f })));
-    acts.replaceChildren(...buttons.map(([label, fn, main]) => { const b = el("button", { type: "button", textContent: label, className: main ? "main" : "" }); b.addEventListener("click", fn); return b; }));
-  };
+  const show = (...a) => pill.show(...a), look = () => check().catch(() => {});
+  const done = () => { pill.busy = false; pill.open(false); pill.tag.focus(); look(); };
+  const cancel = () => { pill.busy = false; look().then(pill.focus); };
+  // Asks the server on this computer to do something, and tells how it's going.
+  async function send(what, label) {
+    pill.busy = true; pill.open(true); show(label, "", "Starting…");
+    const watch = setInterval(async () => { const s = await state().catch(() => null); if (s?.pushing) show(label, "", s.pushing); }, 700);
+    try { const r = await fetch(root + "local/" + what, { method: "POST", headers: { "x-tdp-local": "1" } }); return { ok: r.ok, ...await r.json() }; }
+    catch { return { ok: false, message: "Local stopped answering. Look at its window." }; }
+    finally { clearInterval(watch); }
+  }
+  const failed = (start, r, again) => show("not sent", "bad", `${start} ${r.message} Your changes are still here.`, [["Try again", again, true], ["Close", done]], r.detail ? [r.detail] : []);
 
-  async function push(branch) {
-    busy = true; open(true); show("sending…", "", "Starting…");
-    const watch = setInterval(async () => { const s = await state().catch(() => null); if (s?.pushing) show("sending…", "", s.pushing); }, 700);
-    let r, sent;
-    try { r = await fetch(root + "local/push", { method: "POST", headers: { "x-tdp-local": "1" } }); sent = await r.json(); }
-    catch { sent = { message: "Local stopped answering. Look at its window." }; }
-    clearInterval(watch);
-    if (!r?.ok) return show("not sent", "bad", "Not on Dev. " + sent.message + " Your changes are still here.", [["Try again", () => push(branch), true], ["Close", done]], sent.detail ? [sent.detail] : []);
-    const visit = ["Open Dev", () => window.open(dev + "?branch=" + encodeURIComponent(branch), "_blank", "noopener"), true];
+  // main goes to Dev.
+  async function toDev() {
+    const sent = await send("push", "sending…");
+    if (!sent.ok) return failed("Not on Dev.", sent, toDev);
     show("sent", "", "It's on GitHub. Dev shows it in a minute or two.", [["Close", done]]);
     // Dev is ready once the public list names this version.
-    for (let i = 0; i < 60 && busy; i++) {
+    for (let i = 0; i < 60 && pill.busy; i++) {
       const list = await fetch(new URL("../dev.json", dev) + "?t=" + Date.now()).then(x => x.json()).catch(() => null);
-      if (list?.branches?.[branch]?.id === sent.id) { if (busy) show("on Dev", "", "Dev shows your changes. Live didn't change.", [visit, ["Close", done]]); return; }
+      if (list?.id === sent.id) { if (pill.busy) show("on Dev", "", "Dev shows your changes. Live didn't change.", [["Open Dev", () => window.open(dev + "?branch=main", "_blank", "noopener"), true], ["Close", done]]); return; }
       await new Promise(ok => setTimeout(ok, 6000));
     }
   }
-  const done = () => { busy = false; open(false); tag.focus(); look(); };
-  function ask(s) {
-    busy = true;
-    show(s.branch, "new", `Send ${s.files.length === 1 ? "this file" : `these ${s.files.length} files`} to GitHub and show them on Dev${s.branch === "main" ? "" : `, under ${s.branch}`}? ` + (s.direct.length ? `Careful: Live uses ${s.direct.join(" and ")} directly, so readers get that change too.` : "Live doesn't change."), [["Yes, push to Dev", () => push(s.branch), true], ["Cancel", () => { busy = false; look(); }]], s.files);
-    acts.querySelector("button").focus();
+  // Any other branch goes to main, on this computer.
+  async function toMain() {
+    const sent = await send("main", "pushing…");
+    if (!sent.ok) return failed("Not in main.", sent, toMain);
+    show("in main", "", `Local's main now has "${sent.branch}". Nothing went to GitHub. Open main to push it to Dev.`, [["Open main", () => toBranch("main"), true], ["Stay here", done]]);
   }
-  async function look() {
-    if (busy) return;
+  function ask(s) {
+    pill.busy = true;
+    const these = s.files.length === 1 ? "this file" : `these ${s.files.length} files`, careful = s.direct.length ? `Careful: Live uses ${s.direct.join(" and ")} directly, so readers get that change ${s.branch === "main" ? "too" : "once main is pushed to Dev"}.` : "";
+    if (s.branch === "main") show(s.branch, "new", `Send ${these} to GitHub and show them on Dev? ` + (careful || "Live doesn't change."), [["Yes, push to Dev", toDev, true], ["Cancel", cancel]], s.files);
+    else show(s.branch, "new", `Put ${these} from "${s.branch}" into Local's main? ` + (careful || "Nothing goes to GitHub."), [["Yes, push to main", toMain, true], ["Cancel", cancel]], s.files);
+    pill.focus();
+  }
+  // Work that isn't pushed stays on the branch it was made on.
+  async function toBranch(name) {
+    const r = await send("branch?name=" + encodeURIComponent(name), "opening…");
+    if (r.ok && !r.note) return location.reload();
+    show(r.ok ? name : now, "bad", r.note || r.message, [["Close", r.ok ? () => location.reload() : done, true]], r.detail ? [r.detail] : []);
+  }
+  function askName(why = "") {
+    pill.busy = true; show(now, "new", `${why && why + " "}Name the new branch. It starts from what you see now, and changes you haven't pushed move to it.`, [["Make it", make, true], ["Cancel", cancel]]);
+    const name = Object.assign(document.createElement("input"), { type: "text", maxLength: 60, spellcheck: false, autocapitalize: "off" }); name.setAttribute("aria-label", "Name of the new branch");
+    async function submit() { const v = name.value.trim().replace(/\s+/g, "-"); if (!v) return name.focus(); const r = await send("new?name=" + encodeURIComponent(v), "making…"); if (r.ok) location.reload(); else askName(r.message); }
+    function make() { submit(); }
+    name.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+    pill.text.append(name); name.focus();
+  }
+
+  async function check() {
+    if (pill.busy) return;
     let s; try { s = await state(); } catch { return show("stopped", "bad", "Local has stopped. Start it again on this computer, then reload this page."); }
-    if (busy) return;
-    if (s.pushing) return show("sending…", "", s.pushing);
+    if (pill.busy) return;
+    if (s.pushing) return show("working…", "", s.pushing);
+    if (s.branches) { now = s.branch; pill.branches(s.branches, now, Object.assign(document.createElement("option"), { value: NEW, textContent: "New branch…" })); }
     if (s.error || s.message) return show("doesn't work yet", "bad", "This doesn't work yet, so you see the version before it.", [], [s.error || s.message]);
     if (s.id !== id) { if (!touched) return location.reload(); return show("new version", "new", "There's a newer version of this page.", [["Load it", () => location.reload(), true]]); }
-    if (!s.files.length) return show(s.branch, "", "No changes since the last push" + (s.branch === "main" ? "." : ` of ${s.branch}.`));
-    const n = s.files.length;
-    show(`${s.branch} · ${n}`, "new", [n, `${n === 1 ? "change" : "changes"} in Local` + (s.branch === "main" ? "" : `, on ${s.branch}`)], [["Push →", () => ask(s), true]]);
-    acts.firstChild.setAttribute("aria-label", "Push to Dev");
+    const n = s.files.length, main = s.branch === "main";
+    if (!n) return show(s.branch, "", main ? "No changes since the last push." : "No changes. Local's main has all of this branch.");
+    show(`${s.branch} · ${n}`, "new", [n, `${n === 1 ? "change" : "changes"} ${main ? "in Local" : `on ${s.branch}`}`], [[main ? "Push to Dev →" : "Push to main →", () => ask(s), true]]);
   }
 
   (async () => {
-    document.body.append(box); add("link", { rel: "stylesheet", href: root + "local/bar.css" });
+    add("link", { rel: "stylesheet", href: root + "local/bar.css" });
+    const made = await import(root + "local/pill.js").catch(() => null);
+    if (!made) { document.querySelector("#site").innerHTML = '<p style="margin:12vh auto;padding:0 24px;max-width:34em;font:20px/1.5 system-ui,sans-serif">Local itself was updated. Close its window, start it again, then reload this page.</p>'; return; }
+    pill = made.envPill("Local");
+    pill.pick.addEventListener("change", () => { const to = pill.pick.value; pill.pick.value = now; if (to === NEW) askName(); else toBranch(to); });
     show("starting…", "", "Starting…");
     new MutationObserver(() => { if (!document.title.startsWith("Local · ")) document.title = "Local · " + document.title; }).observe(document.querySelector("title"), { childList: true });
     document.title = document.title;

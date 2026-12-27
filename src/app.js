@@ -12,7 +12,7 @@ import { openNotes } from "./notes.js";
 import { loadProgress, PROGRESS_KEY } from "./progress.js";
 import { find, loadSearch, openSearch } from "./search.js";
 import { trailOf } from "./units.js";
-import { BOOT, devBar, devSwitch, isOwner, onDev, wait, wireEnv } from "./env.js";
+import { BOOT, devSwitch, isOwner, onDev, wait, wireEnv } from "./env.js";
 import { keep, keptFor, packDrafts } from "./keep.js";
 import { watchVersion } from "./update.js";
 
@@ -54,7 +54,7 @@ const ui = {
   progress: onKept => loadProgress(db, ui.user.uid, onKept),
   search: () => loadSearch(db, ui.user.uid), find,
 };
-const bar = (user, here) => { ui.user = user; return devBar(user) + `<div class="tdp-bar">${design.header(ui, here)}</div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`; };
+const bar = (user, here) => { ui.user = user; return `<div class="tdp-bar">${design.header(ui, here)}</div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>`; };
 const say = t => { const m = document.querySelector("#tdp-msg"); if (m) { m.textContent = t; m.hidden = !t; } };
 
 function clearLocal(uid) { try { [PROGRESS_KEY, LAST_KEY].forEach(k => localStorage.removeItem(k + uid)); keysOf(uid).forEach(k => localStorage.removeItem(k)); } catch { /* storage may be blocked */ } }
@@ -91,7 +91,6 @@ function landing(note) {
 function turnAway(user) {
   const live = BOOT.root + location.search + location.hash, go = () => location.replace(live);
   document.title = "Taking you to The Data Path";
-  document.documentElement.classList.remove("tdp-ondev");
   site.innerHTML = `<main class="tdp-away"><svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><path fill="currentColor" d="M12 1.5a5.25 5.25 0 0 0-5.25 5.25V9.5H6A2.5 2.5 0 0 0 3.5 12v8A2.5 2.5 0 0 0 6 22.5h12a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 18 9.5h-.75V6.75A5.25 5.25 0 0 0 12 1.5Zm2.75 8h-5.5V6.75a2.75 2.75 0 0 1 5.5 0V9.5ZM12 13.25a1.75 1.75 0 0 1 1 3.19v1.81a1 1 0 0 1-2 0v-1.81a1.75 1.75 0 0 1 1-3.19Z"/></svg>
 <div role="alert"><h1>You don't have access to this page</h1><p>We're taking you to The Data Path.${user ? "" : " If this page is yours, sign in there first."}</p></div><div class="tdp-away-bar" aria-hidden="true"><i></i></div><a href="${esc(live)}">Go there now</a></main>`;
   site.querySelector("a").addEventListener("click", e => { e.preventDefault(); go(); });

@@ -1,16 +1,18 @@
-// npm start: the site from the files on this computer, at http://localhost:5317. Nothing goes to GitHub until "Push to Dev" is pressed.
+// npm start: the site from the files on this computer, at http://localhost:5317. Nothing goes to GitHub until main is pushed to Dev from its pill.
 // Sign-in, progress and notes are the real ones, shared with Dev and Live. The app itself doesn't know about Local:
-// it gets tools/local/boot.js in place of boot.js, which also draws Local's bar.
+// it gets tools/local/boot.js in place of boot.js, which also adds Local's pill.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname } from "node:path";
 import { context } from "esbuild";
+import { newBranch, toBranch, toMain } from "./branch.mjs";
 import { options } from "./build.mjs";
+import { branches, changes } from "./git.mjs";
 import { lock } from "./lock.mjs";
 import { FILES, releaseId } from "./release.mjs";
-import { changes, toDev } from "./to-dev.mjs";
+import { toDev } from "./to-dev.mjs";
 
 process.chdir(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1").replaceAll("%20", " "));
 const PORT = +process.env.PORT || 5317, HOME = `http://localhost:${PORT}`, DEV = "https://eavom.github.io/the-data-path/dev/";
@@ -56,8 +58,16 @@ async function state() {
   if (pushing) return { id, pushing: step };
   let error = broken;
   try { await lockPaths(); } catch (e) { error ||= e.message; }
-  return { id: current(), error, ...await changes() };
+  return { id: current(), error, branches: await branches(), ...await changes() };
 }
+
+// What the pill can do. main goes to Dev; any other branch goes to main, here on this computer.
+const MOVES = {
+  push: { builds: true, step: "Starting…", run: () => toDev("", t => { step = t; }) },
+  main: { builds: true, step: "Putting it into main…", run: () => toMain() },
+  branch: { step: "Opening the branch…", run: name => toBranch(name) },
+  new: { step: "Making the branch…", run: name => newBranch(name) },
+};
 
 const server = createServer(async (q, r) => {
   const send = (code, type, body) => { r.writeHead(code, { "content-type": type, "cache-control": "no-store" }); r.end(body); };
@@ -67,19 +77,21 @@ const server = createServer(async (q, r) => {
     if (q.headers.host !== `localhost:${PORT}`) { if (q.headers.host === `127.0.0.1:${PORT}` && q.method === "GET") { r.writeHead(302, { location: HOME + "/" }); return r.end(); } return send(403, "text/plain", "Open " + HOME); }
     const f = new URL(q.url, HOME).pathname.slice(1) || "index.html";
     if (q.method === "POST") {
-      if (f !== "local/push" || q.headers.origin !== HOME || q.headers["x-tdp-local"] !== "1") return send(403, "text/plain", "No");
-      if (pushing) return json(409, { message: "It's already being sent." });
-      if (broken) return json(409, { message: "The site doesn't build yet, so nothing was sent." });
-      pushing = toDev("", t => { step = t; });
-      try { return json(200, await pushing); }
+      const move = MOVES[f.replace(/^local\//, "")];
+      if (!f.startsWith("local/") || !move || q.headers.origin !== HOME || q.headers["x-tdp-local"] !== "1") return send(403, "text/plain", "No");
+      if (pushing) return json(409, { message: "Something else is still being done." });
+      if (broken && move.builds) return json(409, { message: "The site doesn't build yet, so nothing was sent." });
+      step = move.step; pushing = move.run(new URL(q.url, HOME).searchParams.get("name") || "");
+      try { const done = await pushing; if (!move.builds) await watcher.rebuild().catch(() => {}); return json(200, done); }
       catch (e) { console.error(e.message, e.detail || ""); return json(500, { message: e.message, detail: e.detail }); }
       finally { pushing = null; }
     }
     if (q.method !== "GET") return send(405, "text/plain", "No");
     if (f === "local/state") return json(200, await state());
     if (/^dev(\/|$)/.test(f)) { r.writeHead(302, { location: DEV + new URL(q.url, HOME).search }); return r.end(); }
+    if (f === "local/bar.css") return send(200, TYPES[".css"], ["src/pill.css", "tools/local/bar.css"].map(p => readFileSync(p, "utf8")).join("\n"));
     const built = f.match(/^releases\/[0-9a-f]{10}\/(.+)$/);
-    const file = f === "boot.js" ? "tools/local/boot.js" : f === "local/bar.css" ? "tools/local/bar.css" : built ? FILES[built[1]] : /^(index\.html|config\.js|assets\/[\w.-]+)$/.test(f) ? f : null;
+    const file = f === "boot.js" ? "tools/local/boot.js" : f === "local/pill.js" ? "src/pill.js" : built ? FILES[built[1]] : /^(index\.html|config\.js|assets\/[\w.-]+)$/.test(f) ? f : null;
     if (!file || !existsSync(file)) return send(404, "text/plain", "Not found");
     send(200, TYPES[extname(file)] || "application/octet-stream", readFileSync(file));
   } catch (e) { console.error(e); if (!r.headersSent) json(500, { message: "Local ran into a problem.", detail: String(e.message) }); }
