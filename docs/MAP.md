@@ -23,7 +23,7 @@ Read this first, then open only the files a change needs. Every file starts with
 | Learning Board | `src/pages/board.js`, `src/streak.js`, `src/bytes.js` |
 | Profile, username, anonymous mode | `src/profile.js` (the form in Settings and the page after the first sign-in), `src/pages/reader.js` (what others open) |
 | Avatars | `src/avatar.js`: people drawn from ten parts, one letter each |
-| The ranking | `src/ranking.js` (what's sent and read), `ranking()` in `src/pages/board.js` |
+| The ranking | `src/ranking.js` (what's sent and read), `src/rank-list.js` (how it looks, on the Learning Board and in a roadmap) |
 | A roadmap's page around its content | `src/pages/path.js`, `src/dress-path.js` |
 | What counts as done | `src/units.js` (days and weeks), `src/progress.js` (reads all roadmaps) |
 | Notes and tags | `src/notebook.js` (data, form, list), `src/tag-field.js`, `src/take-note.js` (right-click), `src/pages/notes.js` |

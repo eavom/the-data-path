@@ -285,6 +285,8 @@ test("everyone is ranked by Bytes under a username of their own, or masked", { s
   // Anonymous: the name is gone from the page and from the data, and nobody else can take it meanwhile.
   await p.goto(base + "?p=settings"); await p.click("#u-anon"); await said(p, "anonymous now"); await p.waitForTimeout(800);
   await board(p); assert.match(await p.textContent(".l-rank .me"), /Rio1 You, anonymous to others/);
+  // The first few are also on a roadmap's first page, and there too nobody hidden is named.
+  await q.goto(base + "?p=roadmap"); await q.waitForSelector(".l-rank .l-big, #enroll"); if (await q.locator("#enroll").count()) { await q.click("#enroll"); await q.waitForSelector(".l-rank .l-big"); } assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator(".l-rank li").count() <= 6); assert.match(await q.textContent(".l-rank .me"), /Sam1/); assert.match(await q.textContent('.x-list [aria-current="page"]'), /Roadmaps/); await fits(q);
   await board(q); assert.equal(await q.locator('.l-rank:has-text("Rio1")').count(), 0); assert.ok(await q.locator('.l-rank [aria-label="Anonymous reader"]').count() >= 1); await shot(q, "ranking");
   let lines; await env.withSecurityRulesDisabled(async c => { lines = (await getDocs(collection(c.firestore(), "ranking"))).docs.map(d => d.id + JSON.stringify(d.data())).join(); }); assert.ok(!/rio1/i.test(lines) && !lines.includes(await uidOf(p)));
   await save(q, "RIO1"); await said(q, "already has that one");

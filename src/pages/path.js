@@ -10,6 +10,7 @@ import { moveOldNotes } from "../migrate.js";
 import { mountPlace, openNotebook } from "../notebook.js";
 import { placeHere, placeInfo } from "../places.js";
 import { keepOne, keptDays, loadProgress } from "../progress.js";
+import { rankOnPath } from "../rank-list.js";
 import { draw, now, page, params, say, setLast, share, showBytes, title, ui } from "../shell.js";
 import { makeStore } from "../store.js";
 import { streakOf } from "../streak.js";
@@ -62,16 +63,16 @@ async function open(path) {
   const index = readIndex(path.id, html); setLast(path.id);
   // Where the reader is, from the copy of their progress that the roadmap keeps in this browser.
   const trail = () => { let mine; try { mine = JSON.parse(localStorage.getItem(path.keys[0] + ":" + uid)); } catch { /* storage may be blocked */ } return index && trailOf(path, index, mine || {}, location.hash); };
-  let far = null, redress = () => {};
+  let far = null, redress = () => {}, rerank = () => {};
   // Something was saved: finishing a part counts for today's streak and earns Bytes.
   const saved = () => setTimeout(() => {
     const t = trail(); if (!t) return;
     if (far && t.done > far.done) { ui.my.studied(); redress(); earned(t.bytes - far.bytes); }
-    far = t; keepOne(uid, t); showBytes(); clearTimeout(told); told = setTimeout(share, 4000);
+    far = t; keepOne(uid, t); showBytes(); clearTimeout(told); told = setTimeout(() => share().then(rerank), 4000);
   }, 60);
   now.store = makeStore(db, uid, path.id, {
     onSave: saved,
-    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); far = trail(); if (far) { keepOne(uid, far); showBytes(); } drawer.start(); now.look.onPath?.(ui, path, root, trail); redress = dressPath(root, () => streakOf([...Object.keys(ui.my.data.days), ...keptDays(uid)]).now); takeNotes(now.nb, root, path.id); showResult(root); restore(path, mark); },
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); far = trail(); if (far) { keepOne(uid, far); showBytes(); } drawer.start(); now.look.onPath?.(ui, path, root, trail); redress = dressPath(root, () => streakOf([...Object.keys(ui.my.data.days), ...keptDays(uid)]).now); takeNotes(now.nb, root, path.id); rerank = rankOnPath(root); showResult(root); restore(path, mark); },
     onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
   });
   window.claude = now.store.claude;

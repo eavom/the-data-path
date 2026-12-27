@@ -49,7 +49,7 @@ export const ui = {
   get first() { return ui.my?.data.profile.first || ui.name; },
   photo: () => avatar(ui.my?.data.public.avatar, 32),
   // Every signed-in page needs these three somewhere.
-  nav: () => nav(ui), signOut: btn("out", "Sign out", 'id="tdp-out" class="tb"'), devSwitch: () => onDev ? "" : devSwitch(ui.user),
+  nav: own => nav(ui, own), signOut: btn("out", "Sign out", 'id="tdp-out" class="tb"'), devSwitch: () => onDev ? "" : devSwitch(ui.user),
   // The inside of the menu that opens from the avatar.
   account: () => `<p class="x-who"><b class="x-name">${esc(ui.name)}</b><small>${esc([ui.my.data.profile.first, ui.my.data.profile.last].filter(Boolean).join(" "))}</small></p>${settingsNav(ui)}${ui.devSwitch()}${ui.signOut}`,
   // After a change of username, name or avatar.

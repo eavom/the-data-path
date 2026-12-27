@@ -48,11 +48,11 @@ export async function leaveRanking(db, keys = []) {
 }
 
 // { list: [{ key, name, avatar, bytes, place }], place, count }, or null while the rules don't know the ranking yet. The same Bytes share a place.
-export async function readRanking(db, bytes) {
+export async function readRanking(db, bytes, top = TOP) {
   const all = collection(db, "ranking");
   try {
-    const [top, count, above] = await Promise.all([getDocs(query(all, orderBy("bytes", "desc"), limit(TOP))), getCountFromServer(all), getCountFromServer(query(all, where("bytes", ">", bytes)))]);
-    return { list: places(top.docs.map(d => ({ key: d.id, ...d.data() }))), place: above.data().count + 1, count: count.data().count };
+    const [first, count, above] = await Promise.all([getDocs(query(all, orderBy("bytes", "desc"), limit(top))), getCountFromServer(all), getCountFromServer(query(all, where("bytes", ">", bytes)))]);
+    return { list: places(first.docs.map(d => ({ key: d.id, ...d.data() }))), place: above.data().count + 1, count: count.data().count };
   } catch (e) { if (refused(e)) return null; throw e; }
 }
 export const places = list => list.map(r => ({ ...r, place: list.findIndex(x => x.bytes === r.bytes) + 1 }));

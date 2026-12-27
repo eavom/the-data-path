@@ -1,8 +1,8 @@
 // The Learning Board: the streak, the Bytes, and where the reader is in every roadmap they're enrolled in.
-import { avatar } from "../avatar.js";
 import { REWARDS, size } from "../bytes.js";
 import { db, esc } from "../firebase.js";
 import { btn, icon } from "../icons.js";
+import { rankList } from "../rank-list.js";
 import { readRanking } from "../ranking.js";
 import { bytesIn, draw, share, title, ui } from "../shell.js";
 import { calendar, streakOf } from "../streak.js";
@@ -24,16 +24,6 @@ function together(mine) {
 <dl class="l-kinds">${Object.entries(KINDS).filter(([k]) => kinds[k]).map(([k, t]) => `<div><dt>${t}</dt><dd><b>${kinds[k][0]}</b> of ${kinds[k][1]}</dd></div>`).join("")}</dl>
 <div class="l-know"><h3>What you've learned so far</h3>${topics.length ? `<ul>${topics.map(({ x, g, d, t }) => `<li style="--c:${x.color}"><a href="${(g.units.find(u => u.done < u.total) || g.units[0]).href}" title="${esc(x.name)}">${icon(d === t ? "check" : "clock", 16)}<span>${esc(g.name)}</span>${d === t ? "" : `<b>${pct(d, t)}%</b>`}</a></li>`).join("")}</ul>` : "<p>Finish your first part and its topic appears here.</p>"}</div></section>`;
 }
-// Everyone by their Bytes. r: undefined while it loads, null while the database has no ranking yet.
-function ranking(r, bytes) {
-  const head = `<h2>${icon("cup")}Ranking</h2>`, p = ui.my.data.public, own = p.keys?.[p.anon ? 1 : 0], self = place => ({ key: own, bytes, place });
-  const row = x => { const me = x.key === own; return `<li class="${me ? "me" : ""}"><b>${x.place}</b>${avatar(me ? p.avatar : x.avatar, 40)}<span>${me ? `${esc(p.name)} <small>${p.anon ? "You, anonymous to others" : "You"}</small>` : x.name ? `<a href="?p=reader&name=${encodeURIComponent(x.name)}">${esc(x.name)}</a>` : `<span aria-label="Anonymous reader">••••••••</span>`}</span><em>${icon("bytes", 20)}${size(+x.bytes || 0)}</em></li>`; };
-  const set = btn("edit", "Change username or avatar", 'class="tb"', "?p=settings&tab=profile");
-  if (r === undefined) return `${head}<p role="status">Loading the ranking…</p>`;
-  if (r === "offline") return `${head}<p>Couldn't load the ranking. Check your connection and reload the page.</p>`;
-  if (!r) return `${head}<p>${ui.owner ? "Everyone who signs in appears here after the next Push to Dev. Until then you only see yourself." : "The ranking opens soon. Until then you only see yourself."}</p><ol>${row(self(1))}</ol>${set}`;
-  return `${head}<p class="l-big">You're number <b>${r.place}</b> of ${r.count}</p><ol>${r.list.map(row).join("")}${r.list.some(x => x.key === own) ? "" : row(self(r.place))}</ol>${set}`;
-}
 export function boardPage() {
   title("Learning Board");
   draw('<main class="tdp-main l-main"><h1>Learning Board</h1><div id="l-root"><p class="tdp-wait" role="status">Loading your progress…</p></div></main>');
@@ -41,16 +31,15 @@ export function boardPage() {
   const show = all => {
     const days = new Set([...Object.keys(ui.my.data.days), ...all.flatMap(s => s?.days || [])]), s = streakOf(days), bytes = bytesIn(all);
     const mine = all.map((x, i) => [x, ui.paths[i]]), on = mine.filter(([x, p]) => ui.my.data.enrolled[p.id] || x?.started), off = mine.filter(m => !on.includes(m));
-    root.innerHTML = `${together(on.map(([x]) => x).filter(Boolean))}<div class="l-top"><section class="l-streak"><h2>${icon("flame")}Streak</h2><p class="l-big"><b>${s.now}</b> ${s.now === 1 ? "day" : "days"}</p><p>${s.today ? "Today counts already." : s.now ? "Finish one part today to keep it going." : "Finish one part today to start one."}${s.best > s.now ? ` Your longest was ${s.best}.` : ""}</p>
+    root.innerHTML = `<div class="l-cols"><div class="l-body">${together(on.map(([x]) => x).filter(Boolean))}<div class="l-top"><section class="l-streak"><h2>${icon("flame")}Streak</h2><p class="l-big"><b>${s.now}</b> ${s.now === 1 ? "day" : "days"}</p><p>${s.today ? "Today counts already." : s.now ? "Finish one part today to keep it going." : "Finish one part today to start one."}${s.best > s.now ? ` Your longest was ${s.best}.` : ""}</p>
 <div class="l-cal" role="img" aria-label="${days.size} study days in all. ${s.now} in a row now.">${calendar(days, WEEKS).map(w => `<span>${w.map(d => `<i class="${d.on ? "on" : s.rest.has(d.day) ? "rest" : ""}" title="${long(d.day)}${d.on ? ": studied" : s.rest.has(d.day) ? ": rest day" : ""}"></i>`).join("")}</span>`).join("")}</div><p class="n-mut">One missed day in seven is a rest day and doesn't end a streak.</p></section>
 <section class="l-bytes"><h2>${icon("bytes")}Bytes</h2><p class="l-big"><b>${size(bytes).split(" ")[0]}</b> ${size(bytes).split(" ")[1]}</p><p>You earn Bytes for everything you finish. 1,024 make a KB.</p><details><summary>What earns how much</summary><table>${REWARDS.map(([t, n]) => `<tr><td>${t}</td><td>${size(n)}</td></tr>`).join("")}</table></details></section></div>
-<section class="l-rank" id="l-rank" aria-live="polite">${ranking(rank, bytes)}</section>
 <h2 class="l-h">Your roadmaps</h2>${on.length ? "" : `<p>You haven't enrolled in one yet. Pick one below to start.</p>`}
 ${on.map(([x, p]) => !x ? `<section class="rm" style="--c:${p.color}"><div class="rm-head"><h3>${esc(p.name)}</h3></div><div class="rm-body"><p>Couldn't load your progress here.</p>${btn("go", "Open it", 'class="tb"', "?p=" + p.id)}</div></section>` : `<section class="rm l-one" style="--c:${p.color}"><div class="rm-head"><h3>${esc(p.name)}</h3><p>${x.next ? `${x.unit} ${x.next.n} of ${x.units.length}` : "Finished"}</p><div class="rm-bar" role="img" aria-label="${pct(x.done, x.total)}% done">${x.units.map(u => `<i style="--p:${pct(u.done, u.total)}%"></i>`).join("")}</div></div>
 <div class="rm-body"><div class="l-facts"><p><b>${pct(x.done, x.total)}%</b> done</p><p><b>${x.done}</b> of ${x.total} parts</p><p><b>${size(x.bytes)}</b> earned</p></div>
 ${x.next ? `<p class="l-next">Next: <b>${esc(x.next.title)}</b>${x.next.minutes ? ` <span>${x.next.minutes} min</span>` : ""}</p>${btn("play", x.started ? "Continue" : "Start", 'class="tb main"', esc(x.next.href))}` : `<p class="l-next"><b>You finished this roadmap.</b></p>${btn("go", "Look back", 'class="tb"', "?p=" + p.id)}`}
 <ol class="l-stages">${stagesOf(x).map(g => { const d = g.units.reduce((n, u) => n + u.done, 0), t = g.units.reduce((n, u) => n + u.total, 0); return `<li class="${d === t ? "ok" : g.units.some(u => u.n === x.next?.n) ? "now" : ""}"><a href="${g.units[0].href}">${icon(d === t ? "check" : "roadmaps", 16)}<span>${esc(g.name)}</span><b>${pct(d, t)}%</b></a></li>`; }).join("")}</ol></div></section>`).join("")}
-${off.length ? `<h2 class="l-h">${on.length ? "You could also take" : "Pick a roadmap"}</h2>${off.map(([, p]) => `<section class="rm l-off" style="--c:${p.color}"><div class="rm-head"><h3>${esc(p.name)}</h3><p>${esc(p.len)}</p></div><div class="rm-body"><p>${esc(p.about)}</p>${btn("play", "See it and enroll", 'class="tb"', "?p=" + p.id)}</div></section>`).join("")}` : ""}`;
+${off.length ? `<h2 class="l-h">${on.length ? "You could also take" : "Pick a roadmap"}</h2>${off.map(([, p]) => `<section class="rm l-off" style="--c:${p.color}"><div class="rm-head"><h3>${esc(p.name)}</h3><p>${esc(p.len)}</p></div><div class="rm-body"><p>${esc(p.about)}</p>${btn("play", "See it and enroll", 'class="tb"', "?p=" + p.id)}</div></section>`).join("")}` : ""}</div><aside class="l-rank" id="l-rank" aria-live="polite">${rankList(rank, bytes)}</aside></div>`;
   };
   // Asked once the fresh progress is there and sent; undefined until then, null when the database can't answer yet.
   const askRank = async all => { try { await share(); rank = await readRanking(db, bytesIn(all)); } catch { rank = "offline"; } show(all); };

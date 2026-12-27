@@ -6,6 +6,7 @@ const P = {
   notes: '<path d="M5 3.500h14v11l-6 6H5z"/><path d="M19 14.500h-6v6M8.500 8h7M8.500 11.500h4"/>',
   issues: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2" fill="currentColor"/>',
   settings: '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>',
+  open: '<path d="m6 9.500 6 6 6-6"/>',
   heart: '<path d="M12 20.200C6.500 16.300 3.500 13 3.500 9.300A4.600 4.600 0 0 1 12 6.900a4.600 4.600 0 0 1 8.500 2.400c0 3.700-3 7-8.500 10.900Z"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="m4.500 12.500 5 5 10-11"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
   go: '<path d="M4 12h15M13 6l6 6-6 6"/>', back: '<path d="M20 12H5M11 6l-6 6 6 6"/>', play: '<path d="M7 4.500v15l12.500-7.500z"/>', pause: '<path d="M8 5v14M16 5v14"/>',

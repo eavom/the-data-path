@@ -4,16 +4,22 @@
 /* DataStreak. White page, one dark bar, and colour only where a roadmap is. Signs like != stay two signs: ligatures would hide what to type. */
 html:root{--t-head:"Fira Code",ui-monospace,Consolas,monospace;--mono:"Fira Code",ui-monospace,Consolas,monospace;
  --t-bg:light-dark(#fff,#12161c);--t-ink:light-dark(#131a22,#e9edf2);--t-mut:light-dark(#56616e,#a2adba);--t-line:light-dark(#d6dce3,#2c343e);--soft:light-dark(#f1f4f7,#1a2028);--foc:light-dark(#1c64d9,#7fb0ff);
- --t-acc:light-dark(#131a22,#e9edf2);--t-on:light-dark(#fff,#12161c);--t-r:7px;--top:#131a22;--nav-bg:var(--top)}
+ --t-acc:light-dark(#131a22,#e9edf2);--t-on:light-dark(#fff,#12161c);--t-r:7px;--top:light-dark(#131a22,#222b36);--nav-bg:var(--top)}
 html{font-variant-ligatures:none}
 html :is(pre,code,.code,kbd){font-family:var(--mono);font-variant-ligatures:none}
 html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-nb.tdp-nb :is(h2,h3){font-weight:600;letter-spacing:-.045em}
 #site h1{font-size:clamp(32px,4.200vw,46px)}
-.tdp-bar{position:relative;z-index:11;min-height:62px;box-sizing:border-box;gap:10px;padding:8px clamp(16px,3vw,40px);border:0;background:var(--top);color:#fff}
+.tdp-bar{position:relative;z-index:11;height:76px;box-sizing:border-box;gap:14px;padding:0 clamp(16px,3vw,40px);border:0;background:var(--top);color:#fff}
 .ds-brand{display:flex;align-items:center;gap:11px;color:#fff;font:600 20px/1 var(--t-head);letter-spacing:-.05em;text-decoration:none}
 .ds-brand svg,.ds-word svg{flex:none}
-.x-list a{color:#d5dce4;font-weight:500}.x-list a:hover{background:#ffffff1c;color:#fff}.x-list a[aria-current]{background:#fff;color:var(--top)}
-html #site .x-me summary .x-name{color:#7fe3d2}
+.x-nav{margin:0}.x-list a{color:#d5dce4;font-weight:500}.x-list a:hover{color:#fff}
+/* The open page is a tab that joins the page under it. */
+@media(min-width:1121px){.x-nav{align-self:flex-end;margin-left:14px}.x-list a{position:relative;height:56px;box-sizing:border-box;padding:0 16px;border-radius:14px 14px 0 0;font-size:16px}.x-list a[aria-current]{background:var(--t-bg);color:var(--t-ink);font-weight:600}
+ .x-list a[aria-current]:before,.x-list a[aria-current]:after{content:"";position:absolute;bottom:0;left:-12px;width:12px;height:12px;background:radial-gradient(circle at 0 0,#0000 11.500px,var(--t-bg) 12px)}.x-list a[aria-current]:after{left:auto;right:-12px;transform:scaleX(-1)}}
+@media(max-width:1120px){.x-nav{order:2}.x-list a[aria-current]{background:#fff;color:#131a22}}
+.ds-search{display:flex;align-items:center;gap:8px;height:44px;box-sizing:border-box;margin-left:auto;padding:0 16px;border:1px solid #ffffff4d;border-radius:12px;color:#fff;font-weight:600;font-size:16px;text-decoration:none}.ds-search:hover{border-color:#fff}.ds-search[aria-current]{background:#fff;color:#131a22}
+.ds-card{order:3}html #site .ds-card summary{display:flex;align-items:center;gap:10px;width:auto;height:58px;box-sizing:border-box;padding:0 14px 0 8px;border-radius:16px;background:#ffffff1f}html #site .ds-card summary:hover,html #site .ds-card[open] summary{background:#ffffff30}.ds-card summary .av{width:42px;height:42px}
+.ds-who{display:grid;gap:3px;min-width:0}html #site .ds-card summary .x-name{max-width:190px;font:600 16px/1.2 var(--t-txt);letter-spacing:0;color:#fff}.ds-who .x-bytes{display:flex;align-items:center;gap:5px;width:max-content;color:#ffd27a;font:500 14px/1.2 var(--t-txt)}html #site .ds-who b{display:inline;width:auto;height:auto;border-radius:0;background:none;font-weight:500;white-space:nowrap}
 #site .tdp-bar :is(a,summary,button):focus-visible{outline-color:#8fb8ff}
 .tdp-main{padding-top:clamp(28px,5vh,52px)}
 .ds-home{max-width:1180px}
@@ -23,7 +29,9 @@ html #site .x-me summary .x-name{color:#7fe3d2}
 .ds-at{display:flex;align-items:center;gap:9px;margin:0;color:color-mix(in oklab,var(--c) 78%,var(--t-ink));font-weight:600}
 .ds-next{font:600 clamp(32px,5.200vw,62px)/1.06 var(--t-head);letter-spacing:-.06em;margin:12px 0 24px;max-width:19em;text-wrap:balance}
 .ds-min{display:inline-flex;align-items:center;gap:7px;margin-left:12px;color:var(--t-mut)}
-@media(max-width:480px){.ds-brand{font-size:17px;gap:8px}.ds-brand svg{width:22px;height:20px}.tdp-bar{gap:6px;padding-inline:12px}}
+@media(max-width:760px){.tdp-bar{height:64px;gap:8px}html #site .ds-card summary{height:46px;gap:7px;padding:0 10px 0 4px;border-radius:13px}.ds-card summary .av{width:36px;height:36px}.ds-card summary>.ic,.ds-who .ic{display:none}.ds-who{gap:0}}
+@media(max-width:560px){.ds-brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tdp-bar{padding-inline:12px}html .ds-search,html #site .x-nav .tb.x-menu{height:44px;padding:0 11px;gap:6px;border-radius:12px;font-size:15px}}
+@media(max-width:350px){.ds-search .ic{display:none}}
 /* Sign-in */
 .ds-land{max-width:1180px;margin:0 auto;padding:clamp(32px,7vh,80px) 24px 48px}
 .ds-hello{max-width:780px;margin-bottom:clamp(44px,8vh,84px)}
