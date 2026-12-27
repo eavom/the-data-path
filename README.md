@@ -36,12 +36,12 @@ A change to `firestore.rules` on `main` is published to Firebase by GitHub Actio
 Local runs the site on your own computer, before anything goes to GitHub. It needs [Node.js](https://nodejs.org).
 
 - **Start it:** double-click `start-local.cmd` on Windows, or run `npm ci --omit=dev` once and then `npm start`. It opens `http://localhost:5317`. Close its window to stop it.
-- **Change something:** save a file in `src/` or `content/`, and the open page loads the new version. Nothing is committed or pushed. The green bar counts the changed files.
-- **Push to Dev:** the button in that bar lists the files, asks once, then commits them, takes in what's new on GitHub, makes the release and pushes it, under the branch that's checked out. `npm run to-dev` does the same. If any of it fails, nothing changes on Dev and your changes are still there, uncommitted.
+- **Change something:** save a file in `src/` or `content/`, and the open page loads the new version. Nothing is committed or pushed. The green pill at the bottom right counts the changed files.
+- **Push to Dev:** press the pill, then **Push →**. It lists the files, asks once, then commits them, takes in what's new on GitHub, makes the release and pushes it, under the branch that's checked out. `npm run to-dev` does the same. If any of it fails, nothing changes on Dev and your changes are still there, uncommitted.
 - **Same account and data:** you sign in with GitHub as usual. Progress and notes are the ones Dev and Live use.
 - **Only your computer can open it**, and it can't go live. Live still comes from Dev.
 
-`tools/local.mjs` is the server and `tools/local/` draws the bar. The site's own code doesn't know about Local.
+`tools/local.mjs` is the server and `tools/local/` draws the pill. The site's own code doesn't know about Local.
 
 ## Dev and Live
 

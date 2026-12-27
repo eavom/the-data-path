@@ -1,12 +1,14 @@
 // npm run to-dev: sends the changes made on this computer to GitHub and shows them on Dev, under the branch that's checked out.
 // Local's "Push to Dev" button does the same. Nothing is committed before this. If it doesn't work out, the changes are still here, uncommitted.
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { promisify } from "node:util";
 
 const MAIN = "main", RELEASED = ["dev.json", "releases"], run = promisify(execFile);
 // Live uses these straight from main, without a release in between.
 const DIRECT = ["index.html", "publish.html", "boot.js", "config.js", "firestore.rules", "live.json"];
+// Files copied here by hand can already include commits that this clone hasn't fetched. This (ignored) file names the last of them.
+const INCLUDES = "content/.base";
 const git = async (...args) => (await run("git", args, { maxBuffer: 1 << 26, timeout: 300000 })).stdout.replace(/\s+$/, "");
 const lines = t => t.split("\n").filter(Boolean);
 const has = ref => git("rev-parse", "-q", "--verify", ref).then(() => true, () => false);
@@ -29,10 +31,18 @@ export async function toDev(message, tell = () => {}) {
   const known = await has("origin/" + branch), base = known ? "origin/" + branch : "origin/" + MAIN;
 
   // Any commits made here become plain changes again, so there is one way back whatever happens.
-  const start = await git("merge-base", base, "HEAD");
+  let start = await git("merge-base", base, "HEAD");
   await git("reset", "-q", start);
   const tidy = async () => { await git("checkout", "-q", "HEAD", "--", ...RELEASED); await git("clean", "-fdq", "releases"); };
   await tidy();
+  const newer = existsSync(INCLUDES) ? readFileSync(INCLUDES, "utf8").trim() : "", within = (a, b) => git("merge-base", "--is-ancestor", a, b).then(() => true, () => false);
+  if (/^[0-9a-f]{40}$/.test(newer) && newer !== start && await within(start, newer) && await within(newer, base)) {
+    const { files: mine } = await changes(), theirs = lines(await git("diff", "--no-renames", "--name-only", start, newer, "--", ".", ...RELEASED.map(f => ":!" + f)));
+    await git("reset", "-q", newer); start = newer;
+    // A file nobody touched here wasn't copied either: take GitHub's, or it would look like an undo.
+    for (const f of theirs.filter(f => !mine.includes(f))) if (await has(`HEAD:${f}`)) await git("checkout", "-q", "HEAD", "--", f); else rmSync(f, { force: true });
+    await tidy();
+  }
   const commit = async text => { await git("add", "-A"); if (await git("diff", "--cached", "--name-only")) await git("commit", "-q", "-m", text); };
   try { await commit(message || "Change " + (files.length > 3 ? `${files.slice(0, 3).join(", ")} and ${files.length - 3} more` : files.join(", ") || "nothing")); }
   catch (e) { await git("reset", "-q", start); throw fail("Git couldn't save the changes.", e); }
