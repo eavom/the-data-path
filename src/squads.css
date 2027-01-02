@@ -1,0 +1,37 @@
+/* Squads, mentions, the bell, and the marks on paragraphs that have notes. Colours come from the theme (src/tokens.css). */
+/* The bell sits in every theme's bar; its panel is at the end of the page, placed beside it. */
+html #site .x-bell.x-bell{position:relative;flex:none;display:inline-grid;place-items:center;width:44px;height:44px;min-height:0;min-width:0;margin:0;padding:0;border:0;border-radius:12px;background:none;color:inherit}html #site .x-bell:hover,html #site .x-bell[aria-expanded=true]{background:color-mix(in srgb,currentColor 16%,transparent)}
+html #site .x-bell b{position:absolute;right:1px;top:1px;display:block;box-sizing:border-box;width:auto;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#c81e3a;color:#fff;font:700 12px/20px var(--t-txt);text-align:center}html #site .x-bell b[hidden]{display:none}
+/* A phone's bar is narrow: the menu keeps its word and gives up its icon. */
+@media(max-width:430px){html #site .x-bell.x-bell{width:36px}html #site .x-nav .tb.x-menu .ic{display:none}html #site .x-nav{gap:4px}html #site .tdp-bar .x-nav .x-bytes .ic{display:none}html #site .tdp-bar{column-gap:4px}}
+#tdp-bells{position:fixed;z-index:60;box-sizing:border-box;width:min(400px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain;padding:16px 18px 18px;border:1px solid var(--t-line);border-radius:calc(var(--t-r)*1.75);background:var(--t-bg);color:var(--t-ink);box-shadow:0 14px 44px #0005;font:16px/1.45 var(--t-txt);outline:0}
+#tdp-bells h2{margin:0 0 8px;font:600 20px/1.2 var(--t-head);letter-spacing:-.03em}#tdp-bells ul{margin:0 -18px 14px;padding:0;list-style:none}
+#tdp-bells li{position:relative;display:flex;gap:12px;align-items:flex-start;padding:12px 18px;border-top:1px solid var(--t-line)}#tdp-bells li:has(a):hover{background:var(--t-soft)}#tdp-bells li.new{background:color-mix(in oklab,var(--t-foc) 11%,var(--t-bg))}#tdp-bells li>div{min-width:0}
+#tdp-bells li>i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--t-soft);color:var(--t-ink)}#tdp-bells p{margin:0;overflow-wrap:anywhere}#tdp-bells small{display:block;margin-top:2px;color:var(--t-mut);font-size:14px}#tdp-bells .bl-t{margin-top:2px;color:var(--t-ink)}
+#tdp-bells li a{color:inherit;font-weight:600;text-underline-offset:3px}#tdp-bells li a::after{content:"";position:absolute;inset:0}#tdp-bells li a:focus-visible{outline:0}#tdp-bells li:has(a:focus-visible){outline:3px solid var(--t-foc);outline-offset:-3px}
+.av{flex:none}
+/* Who a note mentions */
+.tdp-nb.tdp-nb textarea[role=combobox]{margin-bottom:6px}
+.mn-list{max-height:268px;overflow:auto;margin:0 0 8px;padding:6px;border:1px solid var(--t-line);border-radius:var(--t-r);background:var(--t-bg);box-shadow:0 8px 22px #0002}.mn-list[hidden]{display:none}.mn-list p{padding:8px}
+.tdp-nb.tdp-nb .mn-list button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:5px 9px;border:0;text-align:left}.tdp-nb.tdp-nb .mn-list button:is(:hover,[aria-selected=true]){background:var(--t-soft)}
+.mn-list i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--t-soft)}.mn-list b,.mn-list small{display:block;overflow-wrap:anywhere}.mn-list small{color:var(--t-mut);font-weight:400;font-size:14px}
+.mn-who{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:flex-start;margin:0 0 14px;font-size:14px;line-height:1.45}.mn-who .ic{margin-top:2px}.mn-who .ic+span{flex:1 1 200px}
+.n-text a.mn{font-weight:600;text-decoration:none;color:var(--t-foc)}.n-text a.mn:hover{text-decoration:underline}.n-from .ic{vertical-align:-2px}
+.n-by{display:flex;align-items:center;gap:10px;margin:0 0 8px}.n-by small{color:var(--t-mut);font-size:14px;margin-left:6px}.n-by a{color:inherit}
+.n-other{border:1px solid var(--t-line)!important;border-radius:var(--t-r);padding:14px 16px 10px;margin:0 0 14px;background:var(--t-soft)}
+/* A paragraph with notes: its words are marked and a button at its end counts them. */
+::highlight(tdp-noted){background-color:light-dark(#ffeb99,#5a4a0c);color:light-dark(#131a22,#fff)}
+html #tdp-path .nb-mark.nb-mark{display:inline-flex;align-items:center;gap:5px;width:auto;height:auto;min-width:0;min-height:0;margin:0 0 0 8px;padding:3px 9px 3px 7px;border:1px solid light-dark(#b98a00,#d9b53f);border-radius:99px;background:light-dark(#fff3c4,#3c3210);color:light-dark(#5c4400,#ffe38a);font:600 13px/1.3 var(--t-txt);letter-spacing:0;text-transform:none;white-space:nowrap;vertical-align:middle;cursor:pointer;float:none;position:relative}
+html #tdp-path .nb-mark.nb-mark::after{content:attr(data-n);position:static;inset:auto;width:auto;height:auto;background:none}html #tdp-path .nb-mark.nb-mark:hover{background:light-dark(#ffe48a,#54461a)}html #tdp-path pre+.nb-mark.nb-mark{margin:6px 0 12px}
+html #tdp-path .nb-look{outline:3px solid var(--t-foc);outline-offset:6px;border-radius:4px}
+#tdp-toast{position:fixed;z-index:80;left:50%;bottom:84px;translate:-50% 0;box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);padding:12px 20px;border-radius:12px;background:var(--t-ink);color:var(--t-bg);font:600 16px/1.4 var(--t-txt);box-shadow:0 8px 26px #0005}
+/* The Squads page */
+#site .sq-main h2{font-size:22px;margin:34px 0 10px}#site h1.sq-name{font-size:clamp(25px,5vw,46px);overflow-wrap:anywhere}
+.sq-list,.sq-people{margin:0;padding:0;list-style:none;border-bottom:1px solid var(--t-line)}.sq-list li,.sq-people li{border-top:1px solid var(--t-line)}
+.sq-list a{display:flex;align-items:center;gap:14px;padding:13px 6px;color:inherit;text-decoration:none}.sq-list a:hover{background:var(--t-soft)}.sq-list a:hover b{text-decoration:underline;text-underline-offset:4px}.sq-list i{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--t-soft)}.sq-list a:hover i{background:var(--t-bg)}
+.sq-list span{min-width:0}.sq-list b{display:block;font-size:17px;overflow-wrap:anywhere}.sq-list small,.sq-people small{display:block;color:var(--t-mut);font-size:15px}
+.sq-people li{display:flex;align-items:center;gap:14px;padding:10px 6px}.sq-people li>span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:17px}.sq-people a{color:inherit;font-weight:600;text-underline-offset:4px}.sq-people strong{margin-left:6px;padding:2px 7px;border-radius:5px;background:var(--t-hot);color:light-dark(#fff,#12161c);font:600 13px/1.4 var(--t-txt)}
+.sq-form label{display:block;margin:0 0 5px;font-weight:600}#site .sq-form input{flex:1 1 220px;max-width:340px;box-sizing:border-box;height:44px;padding:8px 12px;border:1px solid var(--t-mut);border-radius:var(--t-r);background:var(--t-bg);color:var(--t-ink);font:16px var(--t-txt)}.sq-form input:focus-visible{outline:3px solid var(--t-foc);outline-offset:1px}.sq-end{margin-top:30px}.sq-people+.n-row .tb{margin-top:14px}
+.sq-list.sq-manage li{display:flex;align-items:center;gap:10px}.sq-manage li[hidden]{display:none}.sq-manage li>a:first-child{flex:1;min-width:0}.sq-manage li>.tb{flex:none}.sq-list.sq-manage li>.tb{display:inline-flex;gap:8px;padding:8px 14px}
+#site .sq-edit input{display:block;width:100%;max-width:560px;margin-bottom:14px}
+@media(max-width:430px){.sq-list.sq-manage li{flex-wrap:wrap}.sq-manage li>a:first-child{flex-basis:100%}.sq-list.sq-manage li>.tb{margin:0 0 14px 62px}}

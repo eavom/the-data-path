@@ -4,6 +4,7 @@ import { deleteUser } from "firebase/auth";
 import { deleteDoc } from "firebase/firestore";
 import { closedWhere, dropRequest, findOnGitHub, ownKeys, PUBLIC, readPeople, savePerson, setWho } from "../access.js";
 import { leaveRanking } from "../ranking.js";
+import { forget } from "../squads.js";
 import { check, docsOf, PLACES, putBack, readAll } from "../backup.js";
 import { BOOT } from "../env.js";
 import { confirmIdentity, db, esc, signInError } from "../firebase.js";
@@ -84,7 +85,7 @@ ${ui.owner ? `<section id="st-roadmaps"><h2>${icon("eye", 22)}Who can see each r
       // Firebase only deletes an account right after a sign-in, so confirm it first: then nothing is half deleted.
       await confirmIdentity(user);
       for (const c of PLACES) for (const d of await docsOf(db, user.uid, c)) await deleteDoc(d.ref);
-      await leaveRanking(db, ui.my.data.public.keys);
+      await forget(db, ui); await leaveRanking(db, ui.my.data.public.keys);
       clearLocal(user.uid);
       now.dirty = null; await deleteUser(user);
     } catch (err) { b.disabled = false; sure = false; relabel(b, "Delete my data"); say(String(err && err.code).startsWith("auth/") ? signInError(err) : "Your data wasn't fully deleted. Check your connection and try again."); }

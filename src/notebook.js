@@ -4,8 +4,11 @@
 import { collection, doc, onSnapshot, setDoc, writeBatch } from "firebase/firestore";
 import { esc } from "./firebase.js";
 import { keptFor, unpackDrafts } from "./keep.js";
-import { btn } from "./icons.js";
+import { btn, icon } from "./icons.js";
+import { inWords, mentionField, pathOfNote, withLinks } from "./mention.js";
 import { placeInfo, placeOf } from "./places.js";
+import { ownShared, shareNote, tooMany, toOf, unshare } from "./share.js";
+import { toast } from "./toast.js";
 import { tagField } from "./tag-field.js";
 
 export const COLORS = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
@@ -16,7 +19,7 @@ export const tagButton = (t, on, act) => `<button type="button" class="n-chip" d
 export const colorDots = (name, at) => `<fieldset class="n-colors"><legend>Tag colour</legend>${COLORS.map((c, i) => `<label class="n-dot" data-c="${i}" title="${c}"><input type="radio" name="${name}" value="${i}" aria-label="${c}"${i === at ? " checked" : ""}></label>`).join("")}</fieldset>`;
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 const when = t => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-const linked = text => text.split(/(https:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((s, i) => i % 2 ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s)).join("");
+export const linked = text => text.split(/(https:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g).map((s, i) => i % 2 ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s)).join("");
 export const failed = e => e.code === "permission-denied" ? "Couldn't save. Reload the page and try again." : "Couldn't save. Check your connection and try again.";
 
 export function openNotebook(db, uid) {
@@ -24,7 +27,7 @@ export function openNotebook(db, uid) {
   const seen = { notes: false, tags: false }, listeners = new Set(), drafts = unpackDrafts(keptFor(uid)?.drafts || []);
   let busy = 0;
   const nb = {
-    notes: [], tags: [], ready: false, broken: false, drafts,
+    notes: [], tags: [], shared: new Map(), ready: false, broken: false, drafts,
     tag: id => nb.tags.find(t => t.id === id),
     at: (path, place) => nb.notes.filter(n => { const p = placeOf(n.id); return p && p.path === path && p.place === place; }),
     // Calls fn now and after every change, until it returns false.
@@ -43,20 +46,26 @@ export function openNotebook(db, uid) {
     },
     saveNote(id, where, { title, text, tags }) {
       const old = id && nb.notes.find(n => n.id === id), now = Date.now();
-      const at = id || (where ? `${where.path}~${where.place}~` : "") + doc(notesCol).id;
-      return work(setDoc(doc(notesCol, at), { title, text, keywords: tags, created: old ? old.created : now, updated: now }));
+      const at = id || (where ? `${where.path}~${where.place}~` : "") + doc(notesCol).id + (where?.spot ? "~" + where.spot : ""); // the paragraph, see src/spots.js
+      return work(setDoc(doc(notesCol, at), { title, text, keywords: tags, created: old ? old.created : now, updated: now })).then(() => at);
     },
-    deleteNote(id) { drafts.delete(id); const b = writeBatch(db); b.delete(doc(notesCol, id)); return work(b.commit()); },
+    // Gives the note to who it mentions, and takes it back from who it no longer does.
+    share(id, note) { return work(shareNote(db, uid, id, note, nb.shared.get(id))); },
+    deleteNote(id) { drafts.delete(id); const old = nb.shared.get(id); if (old) unshare(db, uid, id, old).catch(() => {}); const b = writeBatch(db); b.delete(doc(notesCol, id)); return work(b.commit()); },
   };
   const work = p => { busy++; return p.finally(() => { busy--; }); };
   const tell = () => { for (const fn of [...listeners]) if (fn() === false) listeners.delete(fn); };
   const listen = (col, key, put) => onSnapshot(col, s => {
     put(s.docs.map(d => ({ ...d.data(), id: d.id })));
     if (!s.metadata.fromCache) seen[key] = true;
-    nb.ready = seen.notes && seen.tags; tell();
+    nb.ready = seen.notes && seen.tags; tidy(); tell();
   }, () => { nb.broken = true; tell(); });
   listen(notesCol, "notes", v => { nb.notes = v.sort((a, b) => b.updated - a.updated); });
   listen(tagsCol, "tags", v => { nb.tags = v.sort(byName); });
+  // A note deleted in an older version of the site leaves its shared copy behind. Ones from the last minutes may only be ahead of the list of notes.
+  let sure = false;
+  const tidy = () => { if (sure && seen.notes) for (const [id, s] of nb.shared) if (!nb.notes.some(n => n.id === id) && Date.now() - (s.at?.toMillis() ?? Infinity) > 300000) { nb.shared.delete(id); unshare(db, uid, id, s).catch(() => {}); } };
+  ownShared(db, uid, (all, known) => { nb.shared = all; sure = known; tidy(); tell(); });
   return nb;
 }
 
@@ -64,6 +73,7 @@ let serial = 0;
 // One note being written. Its text is kept in nb.drafts, so closing a panel or moving to another place doesn't lose it.
 export function mountEditor(nb, root, { key, where, note, onDone, cancel }) {
   const n = ++serial, d = nb.drafts.get(key) || { title: note?.title || "", text: note?.text || "", tags: new Set(note?.keywords), name: "", dirty: false };
+  d.to ??= note ? toOf(nb.shared.get(note.id)) : []; d.spot ??= where?.spot;
   nb.drafts.set(key, d);
   root.innerHTML = `<form class="n-form"><label for="ni${n}">Title <span class="n-opt">(optional)</span></label><input id="ni${n}" data-f="title" maxlength="200" autocomplete="off" value="${esc(d.title)}">
 <label for="nt${n}">Note</label><textarea id="nt${n}" data-f="text" rows="5" maxlength="20000">${esc(d.text)}</textarea>
@@ -72,6 +82,7 @@ export function mountEditor(nb, root, { key, where, note, onDone, cancel }) {
   const form = root.firstElementChild, $ = s => form.querySelector(s), say = t => { const m = $(".n-msg"); m.textContent = t; m.hidden = !t; };
   const dirty = () => { d.dirty = d.title !== (note?.title || "") || d.text !== (note?.text || "") || !!d.name.trim(); };
   const field = tagField(nb, $(".tg-field"), { id: "ng" + n, d, say, changed: () => { dirty(); say(""); } });
+  const mention = mentionField($("[data-f=text]"), { id: "nt" + n, d, path: where?.path || pathOfNote(note?.id), changed: () => { dirty(); say(""); } });
   function draw() {
     if (!form.isConnected) return false;
     if (nb.ready) for (const id of d.tags) if (!nb.tag(id) && !d.fresh?.has(id)) d.tags.delete(id);
@@ -90,8 +101,17 @@ export function mountEditor(nb, root, { key, where, note, onDone, cancel }) {
     if (tags.length > MAX_TAGS) return say(`Choose up to ${MAX_TAGS} tags.`);
     d.saving = true; $(".n-main").disabled = true; say("Saving…");
     const slow = setTimeout(() => say("Still saving. Keep this page open and check your connection."), 8000);
-    try { await nb.saveNote(note?.id, where, { title, text, tags }); nb.drafts.delete(key); onDone(true); }
-    catch (err) { say(failed(err)); }
+    try {
+      const to = await mention.done(), many = tooMany(to); if (many) throw { many };
+      const id = await nb.saveNote(note?.id, where && { ...where, spot: d.spot }, { title, text, tags }); let told = "";
+      if (to.length || nb.shared.has(id)) {
+        const p = placeOf(id), had = toOf(nb.shared.get(id)).map(t => t.id || t.uid);
+        const is = await nb.share(id, { title, text, to, where: p ? placeInfo(p.path, p.place).title : "" }).catch(() => "failed"), fresh = to.filter(t => !had.includes(t.id || t.uid));
+        told = is === "ok" ? fresh.length ? "Saved. They get a notification." : "" : is === "later" ? "Your note is saved. Mentions don't work yet, so nobody was told." : "Your note is saved, but sharing it didn't work. Edit it and save again.";
+      }
+      nb.drafts.delete(key); onDone(true); if (told) toast(told);
+    }
+    catch (err) { say(err.many || failed(err)); }
     clearTimeout(slow); d.saving = false; if ($(".n-main")) $(".n-main").disabled = false;
   });
   nb.watch(draw);
@@ -102,8 +122,8 @@ export function mountEditor(nb, root, { key, where, note, onDone, cancel }) {
 export function mountList(nb, root, { get, empty, showPlace, mark }) {
   const rows = new Map(); let sure = null;
   function row(n) {
-    const p = showPlace && placeOf(n.id), info = p && placeInfo(p.path, p.place);
-    return `${n.title ? `<h3>${esc(n.title)}</h3>` : ""}${n.text ? `<p class="n-text">${linked(n.text)}</p>` : ""}<div class="n-chips">${n.keywords.map(nb.tag).filter(Boolean).sort(byName).map(tagLabel).join("")}</div>${info ? `<p class="n-from">From <a href="${esc(info.href)}">${esc(info.title)}</a></p>` : ""}<div class="n-row"><span class="n-mut">${esc(when(n.updated))}</span>${btn("edit", "Edit", `class="n-plain" data-nb="edit" data-id="${esc(n.id)}"`)}${btn("trash", sure === n.id ? "Click again to delete" : "Delete", `class="n-plain" data-nb="del" data-id="${esc(n.id)}"`)}</div>`;
+    const p = showPlace && placeOf(n.id), info = p && placeInfo(p.path, p.place), to = toOf(nb.shared.get(n.id));
+    return `${n.title ? `<h3>${esc(n.title)}</h3>` : ""}${n.text ? `<p class="n-text">${withLinks(linked(n.text), to)}</p>` : ""}${to.length ? `<p class="n-from">${icon("bell", 14)} Shared with ${esc(inWords(to.map(t => (t.id ? "@" : "") + t.name)))}</p>` : ""}<div class="n-chips">${n.keywords.map(nb.tag).filter(Boolean).sort(byName).map(tagLabel).join("")}</div>${info ? `<p class="n-from">From <a href="${esc(info.href)}">${esc(info.title)}</a></p>` : ""}<div class="n-row"><span class="n-mut">${esc(when(n.updated))}</span>${btn("edit", "Edit", `class="n-plain" data-nb="edit" data-id="${esc(n.id)}"`)}${btn("trash", sure === n.id ? "Click again to delete" : "Delete", `class="n-plain" data-nb="del" data-id="${esc(n.id)}"`)}</div>`;
   }
   function draw() {
     if (!root.isConnected) return false;

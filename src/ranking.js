@@ -34,7 +34,9 @@ const known = db => getDocFromServer(doc(db, "names", "-")).then(() => true, e =
 export async function isFree(db, name) {
   return (await known(db)) ? nameIs(db, name) : "later";
 }
-const nameIs = (db, name) => getDocFromServer(doc(db, "names", name.toLowerCase())).then(() => "free", e => { if (refused(e)) return "taken"; throw e; });
+// Names of Squads, or ones that look like it, aren't for readers. firestore.rules refuses them too.
+const SQUADS = /^(creator|alldatastreakusers|.*squad)$/i;
+const nameIs = (db, name) => SQUADS.test(name) ? Promise.resolve("taken") : getDocFromServer(doc(db, "names", name.toLowerCase())).then(() => "free", e => { if (refused(e)) return "taken"; throw e; });
 // One at a time: two of these at once would each find the other's half-done work in the way.
 let last = Promise.resolve();
 export const inTurn = fn => (last = last.then(fn, fn));

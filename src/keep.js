@@ -10,5 +10,5 @@ export function keep(what) {
 }
 export const keptFor = uid => kept && kept.uid === uid ? kept : null;
 
-export const packDrafts = drafts => [...drafts].filter(([, d]) => d.dirty).map(([key, d]) => [key, { title: d.title, text: d.text, name: d.name, tags: [...d.tags], fresh: [...d.fresh || []] }]);
+export const packDrafts = drafts => [...drafts].filter(([, d]) => d.dirty).map(([key, d]) => [key, { title: d.title, text: d.text, name: d.name, tags: [...d.tags], fresh: [...d.fresh || []], spot: d.spot, to: (d.to || []).map(({ id, uid, name, gone }) => id ? { id, name } : { uid, name, gone: gone || !uid }) }]);
 export const unpackDrafts = list => new Map(list.map(([key, d]) => [key, { ...d, tags: new Set(d.tags), fresh: new Set(d.fresh), dirty: true }]));

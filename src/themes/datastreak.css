@@ -18,7 +18,7 @@ html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-n
  .x-list a[aria-current]:before,.x-list a[aria-current]:after{content:"";position:absolute;bottom:0;left:-12px;width:12px;height:12px;background:radial-gradient(circle at 0 0,#0000 11.500px,var(--t-bg) 12px)}.x-list a[aria-current]:after{left:auto;right:-12px;transform:scaleX(-1)}}
 @media(max-width:1120px){.x-nav{order:2}.x-list a[aria-current]{background:#fff;color:#131a22}}
 .ds-search{display:flex;align-items:center;gap:8px;height:44px;box-sizing:border-box;margin-left:auto;padding:0 16px;border:1px solid #ffffff4d;border-radius:12px;color:#fff;font-weight:600;font-size:16px;text-decoration:none}.ds-search:hover{border-color:#fff}.ds-search[aria-current]{background:#fff;color:#131a22}
-.ds-card{order:3}html #site .ds-card summary{display:flex;align-items:center;gap:10px;width:auto;height:58px;box-sizing:border-box;padding:0 14px 0 8px;border-radius:16px;background:#ffffff1f}html #site .ds-card summary:hover,html #site .ds-card[open] summary{background:#ffffff30}.ds-card summary .av{width:42px;height:42px}
+html #site .tdp-bar>.x-bell{order:3;margin-left:-4px;color:#fff}.ds-card{order:3}html #site .ds-card summary{display:flex;align-items:center;gap:10px;width:auto;height:58px;box-sizing:border-box;padding:0 14px 0 8px;border-radius:16px;background:#ffffff1f}html #site .ds-card summary:hover,html #site .ds-card[open] summary{background:#ffffff30}.ds-card summary .av{width:42px;height:42px}
 .ds-who{display:grid;gap:3px;min-width:0}html #site .ds-card summary .x-name{max-width:190px;font:600 16px/1.2 var(--t-txt);letter-spacing:0;color:#fff}.ds-who .x-bytes{display:flex;align-items:center;gap:5px;width:max-content;color:#ffd27a;font:500 14px/1.2 var(--t-txt)}html #site .ds-who b{display:inline;width:auto;height:auto;border-radius:0;background:none;font-weight:500;white-space:nowrap}
 #site .tdp-bar :is(a,summary,button):focus-visible{outline-color:#8fb8ff}
 .tdp-main{padding-top:clamp(28px,5vh,52px)}
@@ -31,7 +31,7 @@ html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-n
 .ds-min{display:inline-flex;align-items:center;gap:7px;margin-left:12px;color:var(--t-mut)}
 @media(max-width:760px){.tdp-bar{height:64px;gap:8px}html #site .ds-card summary{height:46px;gap:7px;padding:0 10px 0 4px;border-radius:13px}.ds-card summary .av{width:36px;height:36px}.ds-card summary>.ic,.ds-who .ic{display:none}.ds-who{gap:0}}
 @media(max-width:560px){.ds-brand span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tdp-bar{padding-inline:12px}html .ds-search,html #site .x-nav .tb.x-menu{height:44px;padding:0 11px;gap:6px;border-radius:12px;font-size:15px}}
-@media(max-width:350px){.ds-search .ic{display:none}}
+@media(max-width:430px){.ds-search .ic{display:none}html #site .tdp-bar{column-gap:6px}html #site .tdp-bar>.x-bell{margin:0}html #site .ds-card summary{padding-right:4px}}
 /* Sign-in */
 .ds-land{max-width:1180px;margin:0 auto;padding:clamp(32px,7vh,80px) 24px 48px}
 .ds-hello{max-width:780px;margin-bottom:clamp(44px,8vh,84px)}

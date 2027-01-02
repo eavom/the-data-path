@@ -7,6 +7,7 @@ Roadmaps for data engineers, on GitHub Pages. (The address and the repository ar
 - **Site:** static files on GitHub Pages. `src/` is the source. `boot.js` starts the site from one release in `releases/`.
 - **Sign-in and storage:** Firebase Authentication (GitHub) and Cloud Firestore, on the free Spark plan.
 - **Notes:** readers take notes on any step, session or project, and see them all at `?p=notes`. Every note has at least one coloured tag. A note's document id starts with its place, `<path>~<place>~`, and tags are stored in the `keywords` collection.
+- **Squads and mentions:** a note can mention people and Squads with @. They get a notification and can read that one note; every other note stays private. Everyone is in @alldatastreakusers, enrolling in a roadmap puts a reader in that roadmap's Squad, and readers make their own at `?p=squads`. The owner renames Squads and adds or removes people at `?p=squads&manage=1`.
 - **Search:** `?p=search` looks through both paths and the reader's own notes, in the browser. Each path file carries its own search index, in a JSON block named `tdp-index`.
 - **The paths themselves** are in `paths/`, encrypted, because anything in this repository can be read without signing in. The key that opens them is in Firestore, and `firestore.rules` only gives it to signed-in GitHub users.
 

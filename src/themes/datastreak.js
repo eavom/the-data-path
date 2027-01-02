@@ -7,7 +7,7 @@ import { btn, icon } from "../icons.js";
 import { hide, wireMe } from "./kit.js";
 
 const LOGO = '<svg viewBox="0 0 28 24" width="28" height="24" aria-hidden="true"><path d="M4 21v-6M11 21V10M18 21v-8M25 21V3" fill="none" stroke="currentColor" stroke-width="4"/></svg>';
-export const header = ui => `<a class="ds-brand" href="./">${LOGO}<span>${ui.site}</span></a>${ui.nav(["search", "bytes"])}<a class="ds-search" href="?p=search"${ui.page === "search" ? ' aria-current="page"' : ""}>${icon("search")}<span>Search</span></a>${mine(ui)}`;
+export const header = ui => `<a class="ds-brand" href="./">${LOGO}<span>${ui.site}</span></a>${ui.nav(["search", "bytes", "bell"])}<a class="ds-search" href="?p=search"${ui.page === "search" ? ' aria-current="page"' : ""}>${icon("search")}<span>Search</span></a>${ui.bell}${mine(ui)}`;
 // Who's reading and what they've earned; it opens the settings.
 const mine = ui => `<details class="x-me ds-card"><summary>${ui.photo()}<span class="ds-who"><span class="x-name">${ui.esc(ui.name)}</span><small class="x-bytes" title="The Bytes you have earned">${icon("bytes", 16)}<b>0 Bytes</b></small></span>${icon("open", 16)}</summary><div>${ui.account()}</div></details>`;
 export const onPage = wireMe;

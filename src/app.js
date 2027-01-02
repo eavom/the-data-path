@@ -11,8 +11,11 @@ import { notesPage } from "./pages/notes.js";
 import { pathPage } from "./pages/path.js";
 import { practicePage } from "./pages/practice.js";
 import { readerPage } from "./pages/reader.js";
+import { sharedPage } from "./pages/shared.js";
+import { squadsPage } from "./pages/squads.js";
 import { searchPage } from "./pages/search.js";
 import { settingsPage } from "./pages/settings.js";
+import { startBell } from "./bell.js";
 import { PATHS } from "./paths.js";
 import { welcome } from "./profile.js";
 import { syncIssues } from "./issues.js";
@@ -21,7 +24,7 @@ import { meet, now, page, settle, ui, unsaved } from "./shell.js";
 import { watchVersion } from "./update.js";
 
 // ?p=… and its page. Everything else is a roadmap's id, or the home page.
-const PAGES = { board: ["your Learning Board", boardPage], practice: ["Practice", practicePage], notes: ["your notes", notesPage], search: ["search", searchPage], settings: ["settings", settingsPage], reader: ["this profile", readerPage], issues: ["the issues", issuesPage] };
+const PAGES = { board: ["your Learning Board", boardPage], practice: ["Practice", practicePage], notes: ["your notes", notesPage], search: ["search", searchPage], settings: ["settings", settingsPage], reader: ["this profile", readerPage], squads: ["Squads", squadsPage], note: ["this note", sharedPage], issues: ["the issues", issuesPage] };
 
 addEventListener("beforeunload", e => { if (unsaved() && !now.leaving) e.preventDefault(); });
 watchVersion({ db, settle });
@@ -35,6 +38,7 @@ async function start(user) {
   if (!user) return landingPage(path ? `Sign in to open the ${path.name}.` : own ? `Sign in to open ${own[0]}.` : "");
   await meet(user);
   if (!ui.my.data.profile.done) { await ui.my.ready; if (!ui.my.data.profile.done) await welcome(); }
+  startBell();
   if (path) await pathPage(path);
   else if (own && (page !== "issues" || ui.owner)) own[1]();
   else homePage();

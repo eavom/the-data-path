@@ -2,6 +2,7 @@
 import { signOut } from "firebase/auth";
 import { AVATAR, avatar, randomAvatar } from "./avatar.js";
 import { mayRead, SEEN_KEY, shownAtOnce } from "./access.js";
+import { bellButton, wireBell } from "./bell.js";
 import { size, streakBytes } from "./bytes.js";
 import { btn, icon } from "./icons.js";
 import { forgetIndexes } from "./content.js";
@@ -15,6 +16,7 @@ import { PATHS } from "./paths.js";
 import { kept, loadProgress, PROGRESS_KEY } from "./progress.js";
 import { claim, freeName, inTurn, randomName, RANK_KEY, send } from "./ranking.js";
 import { find, loadSearch } from "./search.js";
+import { LINK_KEY, link } from "./squads.js";
 import { streakOf } from "./streak.js";
 
 export const SITE = "DataStreak";
@@ -43,11 +45,12 @@ export const title = t => { document.title = t ? `${t} · ${SITE}` : SITE; };
 export const ui = {
   esc, icon, page, params, user: null, my: null, owner: false, paths: PATHS, access: null, site: SITE,
   signIn: note => `<button type="button" id="tdp-signin" class="tdp-gh"${configured ? "" : " disabled"}>${GH}<span>Sign in with GitHub</span></button><p id="tdp-msg" class="tdp-msg" role="status"${note ? "" : " hidden"}>${esc(note || "")}</p>`,
-  privacy: "You need a GitHub account to use the site. It receives your GitHub name, picture and email address to know who you are, and gets no access to your repositories. Your name, gender, mobile number, progress and notes are kept under your account, and other readers can't see them. The ranking shows your Bytes, username and avatar. You choose those two, and can go anonymous.",
+  privacy: "You need a GitHub account to use the site. It receives your GitHub name, picture and email address to know who you are, and gets no access to your repositories. Your name, gender, mobile number, progress and notes are kept under your account, and other readers can't see them. Only a note in which you mention someone can be read by the people you mention. The ranking and Squads show your username and avatar, and the ranking your Bytes. You choose those two, and can go anonymous.",
   get name() { return ui.my?.data.public.name || ui.user.displayName || ui.user.email || "Signed in"; },
   // What to call the reader on their own pages.
   get first() { return ui.my?.data.profile.first || ui.name; },
   photo: () => avatar(ui.my?.data.public.avatar, 32),
+  bell: bellButton,
   // Every signed-in page needs these three somewhere.
   nav: own => nav(ui, own), signOut: btn("out", "Sign out", 'id="tdp-out" class="tb"'), devSwitch: () => onDev ? "" : devSwitch(ui.user),
   // The inside of the menu that opens from the avatar.
@@ -81,7 +84,7 @@ export const share = () => inTurn(async () => {
     const got = await claim(db, uid, p).catch(() => ({ is: "later" })); if (got.is === "later") return;
     await ui.my.set("public", got.is === "ok" ? { keys: got.keys } : { name: await freeName(db) }); p = ui.my.data.public;
   }
-  if (await send(db, uid, p, bytesIn(all)) !== false) return;
+  if (await send(db, uid, p, bytesIn(all)) !== false) return link(db, ui);
   // The key isn't theirs any more: they changed it in another browser, or put an old backup back.
   if (await ui.my.again("public")) await send(db, uid, ui.my.data.public, bytesIn(all)); else ui.my.set("public", { keys: [] });
 });
@@ -108,7 +111,7 @@ export async function meet(user) {
 }
 
 export function clearLocal(uid) {
-  try { [PROGRESS_KEY, LAST_KEY, MY_KEY, SEEN_KEY, RANK_KEY, "tdp-next:"].forEach(k => localStorage.removeItem(k + uid)); PATHS.flatMap(p => p.keys).forEach(k => localStorage.removeItem(`${k}:${uid}`)); } catch { /* storage may be blocked */ }
+  try { [PROGRESS_KEY, LAST_KEY, MY_KEY, SEEN_KEY, RANK_KEY, LINK_KEY, "tdp-next:"].forEach(k => localStorage.removeItem(k + uid)); PATHS.flatMap(p => p.keys).forEach(k => localStorage.removeItem(`${k}:${uid}`)); } catch { /* storage may be blocked */ }
   forgetIndexes();
 }
 
@@ -116,7 +119,7 @@ let asked = false;
 // Draws a signed-in page: the theme's bar, then body. The home page is a theme's own, so nothing is put around it.
 export function draw(body, here, own = false) {
   site.innerHTML = `<div class="tdp-bar">${now.look.header(ui, here)}</div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>${own ? body : `<div class="page">${body}</div>`}`;
-  wireEnv(ui.user, leave); wireNav(); showBytes();
+  wireEnv(ui.user, leave); wireNav(); wireBell(); showBytes();
   // A browser that hasn't seen this reader's progress yet looks it up once.
   if (!asked && !ui.paths.every(p => kept(ui.user.uid)[p.id])) { asked = true; ui.progress().catch(() => {}); }
   now.look.onPage?.(ui);

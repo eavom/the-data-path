@@ -145,7 +145,7 @@ export function welcome() {
   title("Welcome");
   const main = html => { site.innerHTML = `<main class="tdp-main pf-main"><div class="pf-out"><b>${SITE}</b>${ui.signOut}</div><p id="tdp-msg" class="tdp-msg" role="status" hidden></p>${html}</main>`; wireOut(); };
   if (ui.my.lost) { main(`<h1>Couldn't load your profile</h1><p>Check your connection and reload the page.</p>`); return new Promise(() => {}); }
-  main(`<h1>Set up your profile</h1><p class="tdp-lead">Pick how others see you and tell us who you are. You can change all of it later in Settings.</p><p>Others see your username, avatar and Bytes in the ranking, and nothing else.</p><div class="pf" id="pf"></div>`);
+  main(`<h1>Set up your profile</h1><p class="tdp-lead">Pick how others see you and tell us who you are. You can change all of it later in Settings.</p><p>Others see your username, avatar and Bytes in the ranking and in Squads, and nothing else.</p><div class="pf" id="pf"></div>`);
   return new Promise(done => {
     const { d } = wireProfile(site.querySelector("#pf"), { first: true, kept: keptFor(ui.user.uid)?.view?.profile, after: () => { now.view = null; scrollTo(0, 0); done(); } });
     now.view = () => ({ path: "", profile: d }); // for a reload in between

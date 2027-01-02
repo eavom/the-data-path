@@ -1,5 +1,6 @@
 // A roadmap: its page out of the encrypted file, the reader's progress, and the site's notes, streak and Bytes around it.
 import { askAccess } from "../access.js";
+import { bell } from "../bell.js";
 import { size } from "../bytes.js";
 import { loadPath, readIndex } from "../content.js";
 import { dressPath } from "../dress-path.js";
@@ -14,7 +15,11 @@ import { rankOnPath } from "../rank-list.js";
 import { draw, now, page, params, say, setLast, share, showBytes, title, ui } from "../shell.js";
 import { makeStore } from "../store.js";
 import { streakOf } from "../streak.js";
-import { takeNotes } from "../take-note.js";
+import { otherNote } from "../others.js";
+import { atPlace, markSpots } from "../spots.js";
+import { given, link, ofPath } from "../squads.js";
+import { notesOn, takeNotes } from "../take-note.js";
+import { toast } from "../toast.js";
 import { trailOf } from "../units.js";
 
 export async function pathPage(path) {
@@ -43,7 +48,7 @@ function enroll(path, far) {
   const stages = far ? [...new Set(far.units.map(u => u.topic))].filter(Boolean) : [];
   draw(`<main class="tdp-main e-main"><section class="rm" style="--c:${path.color}"><div class="rm-head"><h1>${esc(path.name)}</h1><p>${esc(path.len)}</p></div>
 <div class="rm-body"><p class="tdp-lead">${esc(path.about)}</p>${stages.length ? `<h2>What you'll go through</h2><ol class="e-stages">${stages.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}<p>Your progress, streak and Bytes for this roadmap start when you enroll.</p>${btn("play", "Enroll", 'class="tb main" id="enroll"')}</div></section></main>`, path.name);
-  document.querySelector("#enroll").addEventListener("click", () => { ui.my.enroll(path.id); open(path); });
+  document.querySelector("#enroll").addEventListener("click", () => { ui.my.enroll(path.id).then(() => link(db, ui)).catch(() => {}); open(path); if (given(ui).some(s => s.path === path.id)) toast(`You're in @${ofPath(path).name} now.`); });
 }
 
 async function open(path) {
@@ -72,7 +77,7 @@ async function open(path) {
   }, 60);
   now.store = makeStore(db, uid, path.id, {
     onSave: saved,
-    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); far = trail(); if (far) { keepOne(uid, far); showBytes(); } drawer.start(); now.look.onPath?.(ui, path, root, trail); redress = dressPath(root, () => streakOf([...Object.keys(ui.my.data.days), ...keptDays(uid)]).now); takeNotes(now.nb, root, path.id); rerank = rankOnPath(root); showResult(root); restore(path, mark); },
+    onReady: () => { clearTimeout(slow); waiting.remove(); root.hidden = false; dispatchEvent(new HashChangeEvent("hashchange")); far = trail(); if (far) { keepOne(uid, far); showBytes(); } drawer.start(); now.look.onPath?.(ui, path, root, trail); redress = dressPath(root, () => streakOf([...Object.keys(ui.my.data.days), ...keptDays(uid)]).now); takeNotes(now.nb, root, path.id); spots = markSpots(now.nb, root, path.id, () => bell().here(path.id, placeHere(path.id)), (notes, text, sum) => notesOn(now.nb, path.id, notes, text, sum)); bell().watch(() => { spots.soon(); drawer.others(); }); rerank = rankOnPath(root); showResult(root); restore(path, mark); },
     onError: () => { clearTimeout(slow); failed("Couldn't load your progress."); },
   });
   window.claude = now.store.claude;
@@ -87,7 +92,7 @@ async function open(path) {
 }
 const site = () => document.querySelector("#site");
 
-let gone, told;
+let gone, told, spots;
 function earned(bytes) {
   if (bytes <= 0) return;
   const s = streakOf([...Object.keys(ui.my.data.days), ...keptDays(ui.user.uid)]);
@@ -99,10 +104,11 @@ function earned(bytes) {
 
 // Takes a search result to its exact place: one session or question (open), or the line that holds a piece of text (find).
 function showResult(root) {
-  const open = params.get("open"), text = params.get("find"), notes = params.get("notes");
-  if (!open && !text && !notes) return;
+  const open = params.get("open"), text = params.get("find"), notes = params.get("notes"), shared = params.get("shared");
+  if (!open && !text && !notes && !shared) return;
   // Used once: moving around the roadmap afterwards shouldn't bring the result back.
   history.replaceState(null, "", location.pathname + "?p=" + page + location.hash);
+  if (shared) return showShared(shared, open);
   if (open) return window.TDP.open?.(open);
   if (notes) return drawer.open();
   setTimeout(() => {
@@ -111,6 +117,14 @@ function showResult(root) {
     for (let d = hit.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
     hit.classList.add("tdp-found"); hit.scrollIntoView({ block: "center", behavior: "instant" });
   }, 60);
+}
+
+// From a notification: the note beside its place, and its paragraph in view. A session's own box covers the page, so there the note opens over it.
+async function showShared(id, open) {
+  const n = await bell().note(id); if (!n) return toast("This note was deleted, or it isn't shared with you any more.");
+  bell().extra = [id]; if (open) window.TDP.open?.(open);
+  if (open || !atPlace(n.note, page, placeHere(page))) notesOn(now.nb, page, [n]); else drawer.open(id);
+  spots.soon(); setTimeout(() => { const el = spots.find(n); if (!el) return; for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true; el.scrollIntoView({ block: "center", behavior: "instant" }); el.classList.add("nb-look"); setTimeout(() => el.classList.remove("nb-look"), 4000); }, 120);
 }
 
 let dialogPlace;
@@ -142,17 +156,19 @@ let drawer;
 function makeDrawer(path, nb) {
   const el = document.createElement("aside"), pill = document.createElement("button");
   el.id = "tdp-drawer"; el.hidden = true; el.setAttribute("aria-label", "Notes for this place");
-  el.innerHTML = `<div class="d-top"><div><b>Notes</b><div class="d-where"></div></div>${btn("close", "Close", 'class="tb d-close"')}</div><div class="d-body"></div>${btn("notes", "See all notes", 'class="tb d-all"', "?p=notes")}`;
+  el.innerHTML = `<div class="d-top"><div><b>Notes</b><div class="d-where"></div></div>${btn("close", "Close", 'class="tb d-close"')}</div><div class="d-others tdp-nb"></div><div class="d-body"></div>${btn("notes", "See all notes", 'class="tb d-all"', "?p=notes")}`;
   pill.id = "tdp-pill"; pill.type = "button"; pill.hidden = true; pill.setAttribute("aria-controls", "tdp-drawer"); pill.innerHTML = icon("notes") + "<span></span>";
   document.body.append(el, pill);
-  let at = null;
+  let at = null, mark = "", drawn = 0;
+  // What others shared with the reader at this place. mark: the one a notification led to.
+  const others = async () => { const box = el.querySelector(".d-others"); if (el.hidden) return; const turn = ++drawn, all = await Promise.all((bell()?.here(path.id, placeHere(path.id)) || []).map(n => otherNote(n, n.id === mark))); if (turn === drawn) box.replaceChildren(...all); };
   const count = () => { const c = nb.at(path.id, placeHere(path.id)).length; pill.lastChild.textContent = c ? `Notes (${c})` : "Add a note"; };
-  const show = () => { count(); if (el.hidden) return; const place = placeHere(path.id); if (place === at) return; at = place;
+  const show = () => { count(); if (el.hidden) return; const place = placeHere(path.id); if (place === at) return; at = place; others();
     el.querySelector(".d-where").textContent = placeInfo(path.id, place).title;
     const box = document.createElement("div"); el.querySelector(".d-body").replaceChildren(box); mountPlace(nb, box, path.id, place); };
   const set = on => { el.hidden = !on; pill.hidden = on; document.documentElement.classList.toggle("tdp-side", on); at = null; if (on) show(); else el.querySelector(".d-body").replaceChildren(); };
   pill.addEventListener("click", () => { set(true); el.querySelector("textarea,[data-nb=new]")?.focus(); });
   el.querySelector(".d-close").addEventListener("click", () => { set(false); pill.focus(); });
   addEventListener("hashchange", show);
-  return { open: () => set(true), isOpen: () => !el.hidden, start: () => { pill.hidden = false; show(); }, count };
+  return { open: id => { mark = id || ""; set(true); if (id) el.scrollTop = 0; }, others, isOpen: () => !el.hidden, start: () => { pill.hidden = false; show(); }, count };
 }

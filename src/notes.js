@@ -8,7 +8,7 @@ import { COLORS, colorDots, failed, mountEditor, mountList, tagButton, tagLabel 
 export function openNotes(db, nb, root, params, paths) {
   let filter = new Set(), search = "", editTag = null, sure = null, went = false;
   const wanted = params.get("note");
-  root.innerHTML = `<main class="tdp-main tdp-nb"><h1>Notes</h1><p class="tdp-lead">Everything you've written, here and inside the roadmaps. Other readers can't see your notes.</p>
+  root.innerHTML = `<main class="tdp-main tdp-nb"><h1>Notes</h1><p class="tdp-lead">Everything you've written, here and inside the roadmaps. Only you can see a note, unless you mention someone in it.</p>
 <p id="n-load" role="status">Loading your notes…</p><div id="n-body" hidden>
 <section aria-labelledby="n-fh"><h2 id="n-fh">New note</h2><div id="n-new"></div><p id="n-ok" class="n-msg" role="status" hidden></p></section>
 <section aria-labelledby="n-lh"><h2 id="n-lh">All notes</h2><div class="n-row n-tools"><div><label for="n-q">Search</label><input id="n-q" type="search" autocomplete="off"></div><div><label for="n-where">Written in</label><select id="n-where"><option value="">Anywhere</option>${paths.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}<option value="none">This page</option></select></div></div>

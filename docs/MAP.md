@@ -27,6 +27,11 @@ Read this first, then open only the files a change needs. Every file starts with
 | A roadmap's page around its content | `src/pages/path.js`, `src/dress-path.js` |
 | What counts as done | `src/units.js` (days and weeks), `src/progress.js` (reads all roadmaps) |
 | Notes and tags | `src/notebook.js` (data, form, list), `src/tag-field.js`, `src/take-note.js` (right-click), `src/pages/notes.js` |
+| Squads: who is in one, making one, the names and their limits | `src/squads.js` (data), `src/pages/squads.js`; the owner's changes `src/squad-setup.js`, `src/pages/squad-manage.js`. A roadmap's Squad has its name in `src/paths.js` |
+| Mentions in notes | `src/mention.js` (typing @), `src/share.js` (the shared copy and who is told), `src/others.js` and `src/pages/shared.js` (how others see it) |
+| The bell | `src/bell.js`; `ui.nav()` holds the button, or a theme puts `ui.bell` in its bar itself |
+| The marks on paragraphs with notes | `src/spots.js`, `notesOn()` in `src/take-note.js` |
+| How all of that looks | `src/squads.css` (`mn-`, `sq-`, `nb-`, `bl-`) |
 | Search | `src/search.js` |
 | Practice: its pages | `src/pages/practice.js` (list, one question), `src/practice/results.js`, `editor.js`, `git-desk.js`, `graph.js`, `src/practice.css` (`pr-`) |
 | Practice questions | `src/practice/questions/<language>.js`. Ids are saved with answers, so they never change; `tests/practice*.test.js` checks that every answer solves its question |
@@ -54,14 +59,30 @@ Read this first, then open only the files a change needs. Every file starts with
 | `users/{uid}/me/practice` | answers to practice questions by question id: `code`, `at`, and `ok`, the day it was solved | that reader |
 | `names/{key}` | whose key it is; this keeps usernames unique | only its owner reads it |
 | `ranking/{key}` | Bytes, username, avatar; for an anonymous reader only Bytes, under a random key | everyone signed in |
+| `users/{uid}/me/bell` | which notifications were seen | that reader |
+| `handles/{username}`, `cards/{uid}` | the account behind a username, and back. They say nothing for an anonymous reader | everyone signed in, one at a time |
+| `squads/{id}` | a reader's own Squad: name, description, who made it, members (at most 50). `creator` is the owner's | its members and the owner; who made it and the owner write, anyone may leave |
+| `squads/path-{roadmap}/members/{uid}` | who enrolled in a roadmap, one document each, written by their own browser or the owner | its members and the owner |
+| `shared/{uid}~{note}` | the copy of a note that mentions someone | who it mentions |
+| `inbox/{uid}/items` | notifications for one reader: mentioned, or added to a Squad | that reader; written by who mentions or adds them |
+| `calls/{squad}/notes` | mentions of everyone or of a roadmap's Squad, written once for all | the people in it |
 | `roadmaps/{id}` | who may see it: `all`, `me` or `some` with GitHub ids; missing means `all` | owner writes |
 | `requests/{uid~id}`, `people/{github id}` | who asked for access, and names for the panel | owner |
 | `content/key`, `content/key-{id}` | keys that open the roadmaps | readers allowed to see them |
 | `public/key…` | the halves that can only lock | everyone |
 | `issues/{number}` | the owner's backlog | owner |
 | `site/live` | the release Live shows | owner writes |
+| `site/squads` | the owner's changes to the Squads that come by themselves: names, who was removed (`out`) or added (`in`) | everyone signed in; owner writes |
 
 Bytes and streaks are counted from progress each time. Only the total is stored, in `ranking`, for others to see. The browser counts it, so a reader could send a false one.
+
+## Mentions
+
+A note stays private. Mentioning someone in it saves a copy in `shared`, which only they can read; editing or deleting the note does the same to the copy, and taking the mention out removes it. Only a name picked from the list, or typed in full, counts, so a pasted `@decorator` shares nothing. Everyone is told once per note. `@alldatastreakusers` has no list of its own: the ranking's lines are its members. Only the owner may mention it (`mayTellAll()` in `firestore.rules` and `MAY_TELL_ALL` in `src/squads.js`).
+
+The owner can change every Squad. Someone they remove from `@alldatastreakusers` or a roadmap's Squad stays out until they add them again, also after signing in or enrolling. Managing a Squad doesn't open the notes shared with it: for that the owner has to be in it. Mentions keep a Squad's id, so old ones still lead to it under a new name.
+
+A note's paragraph isn't a field, because Live's older release refuses and drops fields it doesn't know. The selected words stand in the text as “…”, and the note's id ends with a short sum of the paragraph.
 
 ## Locks
 
@@ -84,7 +105,7 @@ Copy `src/themes/datastreak.js` and `.css` under a new name, add a line to `src/
 
 ## Add a roadmap
 
-Add it to `src/paths.js`, give `src/units.js` a function that turns its index and saved progress into days or weeks (`dayUnits` fits every day-by-day roadmap), add its colour to `src/themes/focus.css`, add its id to `users/{uid}/{path}` in `firestore.rules`, and put its page in `content/<id>.html` (never committed). `tools/publish.mjs` locks it.
+Add it to `src/paths.js`, give `src/units.js` a function that turns its index and saved progress into days or weeks (`dayUnits` fits every day-by-day roadmap), add its colour to `src/themes/focus.css`, add its id to `users/{uid}/{path}` and `path-<id>` to the Squads in `firestore.rules`, name its Squad in `src/paths.js`, and put its page in `content/<id>.html` (never committed). `tools/publish.mjs` locks it.
 
 ## Checks
 
