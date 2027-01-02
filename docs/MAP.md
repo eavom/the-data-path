@@ -28,6 +28,10 @@ Read this first, then open only the files a change needs. Every file starts with
 | What counts as done | `src/units.js` (days and weeks), `src/progress.js` (reads all roadmaps) |
 | Notes and tags | `src/notebook.js` (data, form, list), `src/tag-field.js`, `src/take-note.js` (right-click), `src/pages/notes.js` |
 | Search | `src/search.js` |
+| Practice: its pages | `src/pages/practice.js` (list, one question), `src/practice/results.js`, `editor.js`, `git-desk.js`, `graph.js`, `src/practice.css` (`pr-`) |
+| Practice questions | `src/practice/questions/<language>.js`. Ids are saved with answers, so they never change; `tests/practice*.test.js` checks that every answer solves its question |
+| How SQL and Python run | `src/practice/run.js` (the sealed frame, time limit, engines and their checksums), `src/practice/box.js` (inside it) |
+| What Practice knows of Terraform and Git | `src/practice/terraform.js`, `src/practice/git.js`: our own small versions, which run nothing |
 | The menu under the avatar | `ui.account()` in `src/shell.js`, `settingsNav()` in `src/nav.js`; every theme uses them |
 | Settings (one tab at a time, `?p=settings&tab=…`, names in `src/nav.js`), backups, who sees what | `src/pages/settings.js`, `src/backup.js`, `src/access.js` |
 | Issues | `src/pages/issues.js`, `src/issues.js`, and in Local `tools/local/keep.mjs` |
@@ -47,6 +51,7 @@ Read this first, then open only the files a change needs. Every file starts with
 | `users/{uid}/me/public` | username, avatar, anonymous or not, and the keys of the two rows below | that reader |
 | `users/{uid}/me/profile` | first and last name, gender, mobile, an email address GitHub didn't give; `done` opens the site | that reader, not even the owner |
 | `users/{uid}/me/avatars` | favourite avatars, at most 60 | that reader |
+| `users/{uid}/me/practice` | answers to practice questions by question id: `code`, `at`, and `ok`, the day it was solved | that reader |
 | `names/{key}` | whose key it is; this keeps usernames unique | only its owner reads it |
 | `ranking/{key}` | Bytes, username, avatar; for an anonymous reader only Bytes, under a random key | everyone signed in |
 | `roadmaps/{id}` | who may see it: `all`, `me` or `some` with GitHub ids; missing means `all` | owner writes |
@@ -62,6 +67,10 @@ Bytes and streaks are counted from progress each time. Only the total is stored,
 
 Roadmap files are public but locked. Saving who sees a roadmap gives every roadmap a key of its own (`ownKeys()` in `src/access.js`). Local locks `paths/*.enc` with it, at the latest during Push to Dev. Once Live publishes such files, `firestore.rules` alone decides who gets the key, so a change needs only Save. Files published before that open with the shared key, which every signed-in reader could have saved.
 
+## Running a reader's code
+
+Code runs in the reader's own browser, never on a server, and never in the page itself. SQL and Python run in a worker inside a frame with its own origin and a policy that forbids every connection and eval, so there's no sign-in, saved data or page to reach. The word lists in `box.js` (no `eval`, `open`, `ATTACH`, a second statement and so on) only give clear messages; the frame is what protects. Terraform and Git are read by our own code. What comes back goes through `esc` before it's shown. The test cases are in the browser too, so someone determined could mark a question solved without solving it: don't give Bytes for it without thinking about that.
+
 ## Rules that keep it working
 
 - Live's older release reads the same data, so never rename, move or reshape what's saved. Add new places instead.
@@ -75,7 +84,7 @@ Copy `src/themes/datastreak.js` and `.css` under a new name, add a line to `src/
 
 ## Add a roadmap
 
-Add it to `src/paths.js`, give `src/units.js` a function that turns its index and saved progress into days or weeks, add its id to `users/{uid}/{path}` in `firestore.rules`, and put its page in `content/<id>.html` (never committed). `tools/publish.mjs` locks it.
+Add it to `src/paths.js`, give `src/units.js` a function that turns its index and saved progress into days or weeks (`dayUnits` fits every day-by-day roadmap), add its colour to `src/themes/focus.css`, add its id to `users/{uid}/{path}` in `firestore.rules`, and put its page in `content/<id>.html` (never committed). `tools/publish.mjs` locks it.
 
 ## Checks
 

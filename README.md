@@ -12,7 +12,7 @@ Roadmaps for data engineers, on GitHub Pages. (The address and the repository ar
 
 ## Update a path
 
-Put the readable pages in `content/` (never committed) as `beginner.html` and `roadmap.html`, run `npm run publish-paths`, then commit and push. That updates Dev.
+Put the readable pages in `content/` (never committed) as `<id>.html`, one per roadmap in `src/paths.js`, run `npm run publish-paths`, then commit and push. That updates Dev.
 
 ## Set up
 

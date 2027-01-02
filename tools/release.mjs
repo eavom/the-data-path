@@ -2,12 +2,15 @@
 // Only main is released. Another branch goes into main first.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { PATHS } from "../src/paths.js";
 import { themes } from "./build.mjs";
 import { pressed, read } from "./live.mjs";
 
 const KEEP = 10, MAIN = "main";
-export const files = () => ({ "app.js": "build/app.js", "publish.js": "build/publish.js", "site.css": "build/site.css", ...Object.fromEntries(themes().map(t => [`themes/${t}.css`, `build/themes/${t}.css`])), "paths/beginner.enc": "paths/beginner.enc", "paths/roadmap.enc": "paths/roadmap.enc" });
+// A roadmap that isn't locked yet is left out here, so Local still runs. A release needs them all.
+const unlocked = () => PATHS.filter(p => !existsSync(`paths/${p.id}.enc`)).map(p => p.id);
+export const files = () => ({ "app.js": "build/app.js", "publish.js": "build/publish.js", "site.css": "build/site.css", ...Object.fromEntries(themes().map(t => [`themes/${t}.css`, `build/themes/${t}.css`])), ...Object.fromEntries(PATHS.filter(p => !unlocked().includes(p.id)).map(p => [`paths/${p.id}.enc`, `paths/${p.id}.enc`])) });
 export function releaseId() {
   const h = createHash("sha256");
   for (const [name, from] of Object.entries(files())) h.update(name + "\0").update(readFileSync(from));
@@ -23,6 +26,7 @@ export function withRelease(dev, id, at, exists) {
 if (process.argv[1]?.endsWith("release.mjs")) {
   const branch = git("rev-parse", "--abbrev-ref", "HEAD"), id = releaseId();
   if (branch !== MAIN) { console.error(`Only main goes to Dev. Merge ${branch} into main first.`); process.exit(1); }
+  if (unlocked().length) { console.error(`No locked copy of ${unlocked().join(", ")} in paths/. Put content/<id>.html in place and run npm run publish-paths.`); process.exit(1); }
   const exists = git("ls-remote", "--heads", "origin").split("\n").map(l => l.split("refs/heads/")[1]);
   const dev = read("dev.json"), dir = `releases/${id}/`;
   if (dev?.id === id) { console.log(`Dev already has ${id}`); process.exit(); }

@@ -129,8 +129,9 @@ service cloud.firestore {
     match /users/{uid}/{path}/{doc} {
       allow read, delete: if viaGithub() && request.auth.uid == uid;
       allow create, update: if viaGithub() && request.auth.uid == uid
-        && (path in ['roadmap', 'beginner']
+        && (path in ['roadmap', 'beginner', 'databricks', 'terraform']
           || (path == 'me' && doc in ['look', 'enrolled', 'days', 'public'] && request.resource.data.size() <= 5000)
+          || (path == 'me' && doc == 'practice' && request.resource.data.size() <= 300)
           || (path == 'me' && doc == 'profile' && isProfile(request.resource.data))
           || (path == 'me' && doc == 'avatars' && isAvatars(request.resource.data))
           || (path == 'notes' && isNote(request.resource.data))

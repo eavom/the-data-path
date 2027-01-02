@@ -41,3 +41,5 @@ html #site :is(h1,h2,h3),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-n
 .ds-land .rm-bar i{background:#ffffff80}.ds-land .tdp-small{margin-top:32px}
 /* Inside a roadmap; its layout is in datastreak-path.css */
 html #tdp-path :is(button,.btn){border-radius:var(--t-r)}
+/* The owner's menu has one more page, so it sits closer together where there's little room. */
+@media(min-width:1121px) and (max-width:1240px){.x-nav{margin-left:4px}.x-list a{gap:6px;padding:0 10px;font-size:15px}.x-list a .ic{width:16px}}

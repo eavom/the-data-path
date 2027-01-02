@@ -13,7 +13,7 @@ const stagesOf = s => s.units.reduce((all, u) => { const last = all[all.length -
 
 export const landing = (ui, note) => {
   const made = [[5, 4], [8, 5], [3, 5], [6, 4], [9, 5], [4, 6], [7, 4], [10, 5], [5, 5]];
-  return `<main class="k-scene k-land"><div class="k-say"><h1>Learn data engineering. Light up the city.</h1><p>Every lesson you finish turns on a window. Two roadmaps, two cities, and your progress in any browser.</p>${ui.signIn(note)}</div>
+  return `<main class="k-scene k-land"><div class="k-say"><h1>Learn data engineering. Light up the city.</h1><p>Every lesson you finish turns on a window. Each roadmap is a city, with your progress in any browser.</p>${ui.signIn(note)}</div>
 ${far}<div class="k-city" aria-hidden="true">${made.map(([f, w], b) => `<div class="k-block r${b % 4}"><div class="k-tower">${Array.from({ length: f }, (_, i) => `<span class="k-floor">${Array.from({ length: w }, (_, j) => `<i${(b * 7 + i * 5 + j * 3) % 11 < 9 - b ? ' class="on"' : ""}></i>`).join("")}</span>`).join("")}</div></div>`).join("")}</div>
 <div class="k-street"><ul>${ui.paths.map(p => `<li><h2>${ui.esc(p.name)}</h2><p><b>${ui.esc(p.len)}.</b> ${ui.esc(p.about)}</p></li>`).join("")}</ul><p>${ui.privacy}</p></div></main>`;
 };

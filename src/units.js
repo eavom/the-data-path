@@ -1,17 +1,18 @@
 import { bytesOf } from "./bytes.js";
 
 // How far a reader is on a path and what comes next, from their saved progress and the path's own index.
-const PASS = .7; // of a day's test, as in the beginner path
+const PASS = .7; // of a day's test, as in the day-by-day roadmaps
 
 // One entry per day: its steps, practice, project and test, in the order the path shows them.
-export function beginnerUnits(items, s) {
+export function dayUnits(items, s, id) {
   const units = [];
   for (const r of items) {
-    const m = r.h.match(/^#(step|practice|project)-(\w+)$/); if (!m) continue;
-    const saved = { step: () => !!s.done?.[m[2]], practice: () => parts(s.drill), project: () => parts(s.proj) }, parts = o => Array.from({ length: r.c || 1 }, (_, k) => o?.[m[2] + ":" + k]).every(Boolean);
-    (units[r.n - 1] ??= { n: r.n, topic: r.g, parts: [] }).parts.push({ kind: m[1], title: r.t, href: "?p=beginner" + r.h, minutes: r.m, ok: saved[m[1]]() });
+    const m = r.h.match(/^#(step|practice|project|mock)-(\w+)$/); if (!m) continue;
+    if (m[1] === "mock" && r.k !== "practice") continue; // a mock interview that is only linked, not planned for a day
+    const saved = { mock: () => s.score?.[m[2]] != null, step: () => !!s.done?.[m[2]], practice: () => parts(s.drill), project: () => parts(s.proj) }, parts = o => Array.from({ length: r.c || 1 }, (_, k) => o?.[m[2] + ":" + k]).every(Boolean);
+    (units[r.n - 1] ??= { n: r.n, topic: r.g, parts: [] }).parts.push({ kind: m[1] === "mock" ? "practice" : m[1], title: r.t, href: `?p=${id}${r.h}`, minutes: r.m, ok: saved[m[1]]() });
   }
-  for (const u of units) { const t = s.test?.[u.n]; u.parts.push({ kind: "test", title: "Test for day " + u.n, href: "?p=beginner#test-" + u.n, minutes: 10, ok: !!t && t.s / t.of >= PASS }); }
+  for (const u of units) { const t = s.test?.[u.n]; u.parts.push({ kind: "test", title: "Test for day " + u.n, href: `?p=${id}#test-${u.n}`, minutes: 10, ok: !!t && t.s / t.of >= PASS }); }
   return units;
 }
 // One entry per week, with its sessions.
@@ -22,8 +23,8 @@ export function roadmapUnits(items, s) {
   return units;
 }
 // How each roadmap's saved progress becomes units. A new roadmap adds its own line here.
-const READ = { beginner: beginnerUnits, roadmap: roadmapUnits };
-export const unitsOf = (path, index, saved) => READ[path.id](index.items, saved);
+const READ = { beginner: dayUnits, roadmap: roadmapUnits, databricks: dayUnits, terraform: dayUnits };
+export const unitsOf = (path, index, saved) => READ[path.id](index.items, saved, path.id);
 export function summary(path, units, topics) {
   const all = units.flatMap(u => u.parts), name = Object.fromEntries(topics || []);
   const at = units.find(u => u.parts.some(p => !p.ok)), next = at?.parts.find(p => !p.ok);
@@ -38,7 +39,7 @@ export function trailOf(path, index, saved, hash) {
   const units = unitsOf(path, index, saved);
   const whole = hash.match(/^#(?:day|week)-(\d+)$/);
   let at = whole && units[whole[1] - 1] ? { u: whole[1] - 1, k: -1 } : null;
-  if (!at && path.id === "beginner") units.forEach((x, u) => x.parts.forEach((p, k) => { if (p.href.endsWith(hash) && hash.length > 1) at = { u, k }; }));
+  if (!at && path.unit === "Day") units.forEach((x, u) => x.parts.forEach((p, k) => { if (p.href.endsWith(hash) && hash.length > 1) at = { u, k }; }));
   return { ...summary(path, units, index.topics), all: units, at };
 }
 

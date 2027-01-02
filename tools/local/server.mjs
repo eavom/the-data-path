@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { createServer } from "node:http";
 import { dirname, extname } from "node:path";
 import { context } from "esbuild";
+import { PATHS } from "../../src/paths.js";
 import { newBranch, toBranch, toMain } from "../branch.mjs";
 import { options } from "../build.mjs";
 import { branches, changes } from "../git.mjs";
@@ -35,17 +36,18 @@ let own = { at: 0, has: {} }; // which roadmaps have a key of their own, asked a
 async function lockPaths(sure) {
   let sent; try { sent = JSON.parse(readFileSync(SENT, "utf8")); } catch { sent = null; }
   const now = {};
-  for (const id of ["beginner", "roadmap"]) {
-    const f = `content/${id}.html`; if (!existsSync(f)) return;
+  for (const { id } of PATHS) {
+    const f = `content/${id}.html`; if (!existsSync(f)) continue;
     const at = statSync(f).mtimeMs; if (seen[id]?.at !== at) seen[id] = { at, sum: createHash("sha256").update(readFileSync(f)).digest("hex") };
     now[id] = seen[id].sum;
   }
+  if (!Object.keys(now).length) return;
   // Before a push it has to be known, or a file that should be closed could go out with the shared lock.
   if (sure || Date.now() - own.at > 300000) { own.at = Date.now(); for (const id of Object.keys(now)) own.has[id] = !!(await publicKey("key-" + id).catch(e => { if (sure) throw e; return own.has[id] ?? sent?.[id]?.endsWith(" own"); })); }
   for (const id of Object.keys(now)) if (own.has[id]) now[id] += " own";
   const changed = sent ? Object.keys(now).filter(id => now[id] !== sent[id]) : [];
   for (const id of changed) { writeFileSync(`paths/${id}.enc`, await lock(id, readFileSync(`content/${id}.html`), await keyFor(id))); console.log(`Locked ${id}.`); }
-  if (!sent || changed.length) writeFileSync(SENT, JSON.stringify(now));
+  if (!sent || changed.length) writeFileSync(SENT, JSON.stringify({ ...sent, ...now }));
 }
 
 let id = "", mark = "", pushing = null, step = "";

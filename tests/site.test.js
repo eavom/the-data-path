@@ -3,9 +3,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { extname } from "node:path";
 import { chromium } from "playwright";
+import { PATHS } from "../src/paths.js";
 import { lock } from "../tools/lock.mjs";
 import { releaseId, withRelease } from "../tools/release.mjs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
@@ -15,7 +16,7 @@ const PROJECT = "demo-tdp", TYPES = { ".html": "text/html", ".js": "text/javascr
 const real = existsSync("content/roadmap.html");
 let env, server, base, browser, locked, files = {}; // files: what a newer deploy would hold, as { file: text }
 const CUR = JSON.parse(readFileSync("dev.json", "utf8")).id;
-const publish = async jwk => { locked = {}; for (const p of ["roadmap", "beginner"]) locked[`${p}.enc`] = await lock(p, real ? readFileSync(`content/${p}.html`) : `<h1>${p}</h1>`, JSON.parse(jwk)); };
+const publish = async jwk => { locked = {}; for (const p of ["roadmap", "beginner", "databricks", "terraform"]) locked[`${p}.enc`] = await lock(p, real ? readFileSync(`content/${p}.html`) : `<h1>${p}</h1>`, JSON.parse(jwk)); };
 
 before(async () => {
   env = await initializeTestEnvironment({ projectId: PROJECT, firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 } });
@@ -58,8 +59,8 @@ async function signIn(p, name, id) {
 // Signed in, and past the Enroll page of both roadmaps.
 async function reader(p, name, id) {
   await signIn(p, name, id); const uid = await uidOf(p);
-  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "users", uid, "me", "enrolled"), { beginner: 1, roadmap: 1 }));
-  if (process.env.OLD_RULES) await p.evaluate(uid => localStorage.setItem("tdp-my:" + uid, JSON.stringify({ ...JSON.parse(localStorage.getItem("tdp-my:" + uid)), enrolled: { beginner: 1, roadmap: 1 } })), uid);
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), "users", uid, "me", "enrolled"), { beginner: 1, roadmap: 1, databricks: 1, terraform: 1 }));
+  if (process.env.OLD_RULES) await p.evaluate(uid => localStorage.setItem("tdp-my:" + uid, JSON.stringify({ ...JSON.parse(localStorage.getItem("tdp-my:" + uid)), enrolled: { beginner: 1, roadmap: 1, databricks: 1, terraform: 1 } })), uid);
 }
 const ticked = () => { const k = Object.keys(localStorage).find(k => k.startsWith("tdp-roadmap")); return k ? Object.keys(JSON.parse(localStorage[k]).done).length : 0; };
 const progressDocs = async () => { let out; await env.withSecurityRulesDisabled(async c => { const { collectionGroup, getDocs } = await import("firebase/firestore"); out = (await getDocs(collectionGroup(c.firestore(), "roadmap"))).docs.map(d => [d.ref.path, d.data()]); }); return out; };
@@ -91,7 +92,7 @@ test("two readers on one browser keep separate progress, and it follows them to 
   await q.waitForSelector("#tdp-path:not([hidden]) [data-done]");
   assert.equal(await q.evaluate(ticked), 1);
   assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "fits a phone");
-  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-bar"); await p.screenshot({ path: process.env.SHOTS + "/home.png" }); await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
+  if (process.env.SHOTS) { await q.screenshot({ path: process.env.SHOTS + "/phone.png" }); await p.screenshot({ path: process.env.SHOTS + "/roadmap.png" }); await p.goto(base + "?p=beginner"); await p.waitForSelector("#tdp-path:not([hidden])"); await p.screenshot({ path: process.env.SHOTS + "/beginner.png" }); await p.goto(base); await p.waitForSelector(".tdp-bar"); await p.screenshot({ path: process.env.SHOTS + `/home-${id}.png` }); await tap(p, "#tdp-out"); await p.waitForSelector("#tdp-signin"); await p.screenshot({ path: process.env.SHOTS + "/landing.png" }); }
   await p.context().close(); await q.context().close();
 });
 
@@ -267,7 +268,7 @@ test("enrolling starts a roadmap; finishing a part earns Bytes and a streak, and
   await p.waitForSelector('#earned:has-text("+16 Bytes")'); await p.waitForFunction(() => document.querySelector(".x-bytes b").textContent === "16 Bytes"); await p.waitForFunction(() => !/\b0 day streak/.test(document.querySelector('#tdp-path').textContent)); await shot(p, "earned");
   await p.waitForTimeout(1200);
   await p.goto(base + "?p=board"); await p.waitForSelector(".l-streak"); assert.equal(await p.textContent(".l-streak .l-big b"), "1"); assert.equal(await p.textContent(".l-bytes .l-big b"), "16");
-  assert.equal(await p.locator(".l-one").count(), 1); assert.equal(await p.locator(".l-off").count(), 1);
+  assert.equal(await p.locator(".l-one").count(), 1); assert.equal(await p.locator(".l-off").count(), PATHS.length - 1);
   // Another browser has it all, the enrolment too.
   const q = await open(); await q.goto(base); await signIn(q, "lea"); await q.goto(base + "?p=board"); await q.waitForFunction(() => document.querySelector(".l-streak .l-big b")?.textContent === "1" && document.querySelectorAll(".l-one").length === 1);
   assert.deepEqual([...p.errs, ...q.errs], []); await p.context().close(); await q.context().close();
@@ -406,7 +407,7 @@ test("a roadmap for some people only: others don't see it, can ask, and get in w
     const save = async () => { await box.locator("[data-save]").click(); await box.locator('.n-msg:has-text("Saved.")').waitFor(); };
     await box.locator('input[value="some"]').check(); await box.locator("form").waitFor(); assert.match(await box.textContent(), /Not saved yet/); await save(); assert.match(await box.textContent(), /Push to Dev and Go Live once/); assert.doesNotMatch(await box.textContent(), /key|npm/); await shot(own, "who");
     // Saving gave every roadmap a lock of its own. Once the published files use it, nothing more is asked.
-    if (kept = locked) { locked = { ...kept }; for (const id of ["roadmap", "beginner"]) { let jwk; await env.withSecurityRulesDisabled(async c => { jwk = (await getDoc(doc(c.firestore(), "public/key-" + id))).data().jwk; }); locked[id + ".enc"] = await lock(id, readFileSync(`content/${id}.html`), JSON.parse(jwk)); } }
+    if (kept = locked) { locked = { ...kept }; for (const id of ["roadmap", "beginner", "databricks", "terraform"]) { let jwk; await env.withSecurityRulesDisabled(async c => { jwk = (await getDoc(doc(c.firestore(), "public/key-" + id))).data().jwk; }); locked[id + ".enc"] = await lock(id, readFileSync(`content/${id}.html`), JSON.parse(jwk)); } }
     await own.reload(); await box.locator('.n-msg:text-is("Only you can see it.")').waitFor();
     await p.goto(base); await signIn(p, "oda", "77"); assert.equal(await p.locator('a[href^="?p=beginner"]').count(), 0); await p.goto(base + "?p=beginner"); await p.waitForSelector("#ask"); await shot(p, "ask"); await p.click("#ask"); await p.waitForSelector('#ask:has-text("Asked")');
     await own.reload(); await box.locator("[data-ok]").waitFor(); assert.match(await box.textContent(), /oda@example\.com/); await shot(own, "asked", { fullPage: true }); await box.locator("[data-ok]").click(); await box.locator('[data-del="77"]').waitFor();
@@ -552,12 +553,29 @@ test("only main is released; branches keep the release they have, and deleted on
   assert.deepEqual(withRelease(dev, "m2", 3, ["main"]).branches, { main: { id: "m2", at: 3 } });
 });
 
+for (const [id, step, other, name] of [["databricks", "platform", "secrets", "Databricks and PySpark"], ["terraform", "why", "uc", "Terraform Roadmap"]]) test(`${name}: saves to the account, shows up on the board and opens in every theme`, { skip: !real }, async () => {
+  const p = await open(); await p.goto(base); await reader(p, id.slice(0, 5)); const uid = await uidOf(p); await p.goto(`${base}?p=${id}#step-${step}`);
+  await p.waitForSelector("#tdp-path:not([hidden]) [data-act=fin]"); await p.click("[data-act=fin]"); await p.click("[data-act=fin]");
+  let saved; for (let i = 0; i < 40 && !saved?.done?.[step]; i++) { await p.waitForTimeout(100); saved = (await stored(uid, id))[0]; }
+  assert.deepEqual(saved.done, { [step]: 1 });
+  await p.goto(base); await p.waitForFunction(name => document.body.textContent.includes(name), name); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + `/home-${id}.png`, fullPage: true });
+  const errors = []; p.on("pageerror", e => errors.push(e.message));
+  for (const f of readdirSync("src/themes")) {
+    const t = f.replace(/\.css$/, ""); if (t === f || ["kit", "datastreak-path"].includes(t)) continue;
+    await p.goto(base + "?p=settings&tab=theme"); await p.waitForSelector("[name=theme]", { state: "attached" }); await p.evaluate(t => document.querySelector(`[name=theme][value=${t}]`).click(), t); await p.waitForFunction(t => document.documentElement.dataset.look === t, t);
+    for (const at of ["", "#step-" + other, "#topics"]) { await p.goto(`${base}?p=${id}&t=${t}${at}`); await p.waitForSelector("#tdp-path:not([hidden]) #view > *", { state: "attached" }); if (process.env.SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: `${process.env.SHOTS}/${id}-${t}${at}.png`.replace("#", "-") }); } }
+  }
+  assert.deepEqual(errors, []); await p.context().close();
+});
 test("progress names the next thing on each path", { skip: !real }, async () => {
-  const { beginnerUnits, roadmapUnits, summary } = await import("../src/units.js"), { PATHS } = await import("../src/paths.js"), read = p => JSON.parse(readFileSync(`content/${p}.html`, "utf8").match(/id="tdp-index">(.*?)<\/script>/s)[1]);
+  const { dayUnits, roadmapUnits, summary } = await import("../src/units.js"), read = p => JSON.parse(readFileSync(`content/${p}.html`, "utf8").match(/id="tdp-index">(.*?)<\/script>/s)[1]);
   const b = read("beginner"), r = read("roadmap"), P = PATHS;
-  const fresh = summary(P[0], beginnerUnits(b.items, {}), b.topics); assert.equal(fresh.units.length, 30); assert.equal(fresh.started, false); assert.equal(fresh.next.n, 1);
-  const day1 = beginnerUnits(b.items, {})[0].parts, done = { done: {}, drill: {}, proj: {}, test: { 1: { s: 7, of: 10 } } };
+  const fresh = summary(P[0], dayUnits(b.items, {}, "beginner"), b.topics); assert.equal(fresh.units.length, 30); assert.equal(fresh.started, false); assert.equal(fresh.next.n, 1);
+  const day1 = dayUnits(b.items, {}, "beginner")[0].parts, done = { done: {}, drill: {}, proj: {}, test: { 1: { s: 7, of: 10 } } };
   for (const x of day1) if (x.kind === "step") done.done[x.href.split("#step-")[1]] = 1; else if (x.kind === "practice") for (let k = 0; k < 40; k++) done.drill[x.href.split("#practice-")[1] + ":" + k] = 1;
-  const after = summary(P[0], beginnerUnits(b.items, done), b.topics); assert.equal(after.next.n, 2); assert.equal(after.units[0].done, after.units[0].total); assert.equal(after.done, day1.length);
+  const after = summary(P[0], dayUnits(b.items, done, "beginner"), b.topics); assert.equal(after.next.n, 2); assert.equal(after.units[0].done, after.units[0].total); assert.equal(after.done, day1.length);
   const w = summary(P[1], roadmapUnits(r.items, { done: { [r.items.find(x => x.i).i]: "2027-01-01" } }), r.topics); assert.equal(w.units.length, 48); assert.equal(w.done, 1); assert.equal(w.next.n, 1); assert.ok(w.units.every(u => u.title && u.total));
+  for (const [i, n] of [[2, 54], [3, 24]]) { const id = P[i].id, d = read(id), all = { done: {}, drill: {}, proj: {}, score: {}, test: {} }, days = dayUnits(d.items, all, id); assert.equal(days.length, n); assert.equal(days.length, parseInt(P[i].len));
+  for (const u of days) { all.test[u.n] = { s: 1, of: 1 }; for (const x of u.parts) { const [, k, at] = x.href.match(/#(\w+)-(\w+)$/); if (k === "step") all.done[at] = 1; else if (k === "mock") all.score[at] = 0; else for (let j = 0; j < 40; j++) all[k === "project" ? "proj" : "drill"][at + ":" + j] = 1; } }
+  assert.equal(summary(P[i], dayUnits(d.items, all, id), d.topics).next, null); }
 });

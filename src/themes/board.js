@@ -6,7 +6,7 @@ const mark = '<svg viewBox="0 0 30 28" width="32" height="30" aria-hidden="true"
 const paper = i => `n${i % 6}`, tilt = i => `--r:${[-1.4, .9, -.5, 1.5, -1, .6][i % 6]}deg`;
 const left = n => `${n} ${n === 1 ? "part" : "parts"}`;
 
-export const landing = (ui, note) => `<main class="b-land"><div class="b-say"><h1>Move one note a day to Done.</h1><p>Two roadmaps into data engineering, on a board. You always see what's finished, what's today and what comes after.</p>${ui.signIn(note)}</div>
+export const landing = (ui, note) => `<main class="b-land"><div class="b-say"><h1>Move one note a day to Done.</h1><p>Roadmaps into data engineering, on a board. You always see what's finished, what's today and what comes after.</p>${ui.signIn(note)}</div>
 <div class="b-lanes" aria-hidden="true">${[["Done", ["See the whole picture", "Look inside a table"], 3], ["Today", ["Short ways to change a list"], 0], ["Next", ["Work on a server", "Build a pipeline"], 4]].map(([t, notes, c]) => `<div><h2>${t}</h2>${notes.map((x, i) => `<p class="b-note ${paper(c + i)}" style="${tilt(c + i)}">${x}</p>`).join("")}</div>`).join("")}</div>
 <ul>${ui.paths.map((p, i) => `<li class="b-note ${i ? "n3" : "n0"}" style="${tilt(i)}"><h2>${ui.esc(p.name)}</h2><b>${ui.esc(p.len)}</b><p>${ui.esc(p.about)}</p></li>`).join("")}</ul><p class="b-small">${ui.privacy}</p></main>`;
 

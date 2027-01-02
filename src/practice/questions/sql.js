@@ -1,0 +1,38 @@
+// SQL questions. tables: name → [columns with their types, rows]. more: other rows for the same tables, used by Submit.
+// answer is run on the same rows to know what's right; order: true when the order of the rows counts.
+const ORDERS = ["order_id INTEGER", "customer TEXT", "amount INTEGER", "status TEXT", "day TEXT"];
+const EVENTS = ["user_id INTEGER", "event TEXT", "at TEXT"];
+export default [
+  { id: "sql-paid-orders", level: "Easy", title: "Big paid orders", text: "List the `order_id`, `customer` and `amount` of every order that is **paid** and worth **100 or more**. Put the largest amount first. If two amounts are equal, the lower `order_id` comes first.",
+    tables: { orders: [ORDERS, [[1, "Asha", 250, "paid", "2026-01-03"], [2, "Ben", 90, "paid", "2026-01-03"], [3, "Asha", 400, "refunded", "2026-01-04"], [4, "Chitra", 100, "paid", "2026-01-05"], [5, "Dev", 250, "paid", "2026-01-06"]]] },
+    more: [{ orders: [[7, "Ira", 99, "paid", "2026-02-01"], [8, "Ira", 101, "open", "2026-02-01"], [9, "Jon", 100, "paid", "2026-02-02"], [6, "Kim", 100, "paid", "2026-02-02"]] }, { orders: [] }],
+    order: true, answer: "SELECT order_id, customer, amount FROM orders WHERE status = 'paid' AND amount >= 100 ORDER BY amount DESC, order_id" },
+  { id: "sql-spend", level: "Easy", title: "Spend per customer", text: "For each customer with at least **two paid orders**, show `customer`, the number of paid orders as `orders`, and their total as `total`. Any order of rows is fine.",
+    tables: { orders: [ORDERS, [[1, "Asha", 250, "paid", "2026-01-03"], [2, "Ben", 90, "paid", "2026-01-03"], [3, "Asha", 400, "refunded", "2026-01-04"], [4, "Ben", 100, "paid", "2026-01-05"], [5, "Asha", 50, "paid", "2026-01-06"], [6, "Dev", 70, "paid", "2026-01-06"]]] },
+    more: [{ orders: [[1, "Lee", 10, "paid", "2026-01-03"], [2, "Lee", 20, "refunded", "2026-01-03"], [3, "Mia", 5, "paid", "2026-01-04"], [4, "Mia", 5, "paid", "2026-01-04"], [5, "Mia", 5, "paid", "2026-01-04"]] }],
+    answer: "SELECT customer, COUNT(*) AS orders, SUM(amount) AS total FROM orders WHERE status = 'paid' GROUP BY customer HAVING COUNT(*) >= 2" },
+  { id: "sql-no-orders", level: "Easy", title: "Customers who never ordered", text: "Show the `name` of every customer who has no order at all. Watch out: an order's `customer_id` can be `NULL`.",
+    tables: { customers: [["id INTEGER", "name TEXT"], [[1, "Asha"], [2, "Ben"], [3, "Chitra"], [4, "Dev"]]], orders: [["order_id INTEGER", "customer_id INTEGER"], [[10, 1], [11, 1], [12, 3], [13, null]]] },
+    more: [{ customers: [[1, "Asha"], [2, "Ben"]], orders: [] }, { customers: [[1, "Asha"]], orders: [[1, 1]] }],
+    answer: "SELECT name FROM customers c WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)" },
+  { id: "sql-latest", level: "Medium", title: "Keep the latest row", text: "The same customer arrives several times from a daily load. Keep only the **latest** row per `customer_id`: the newest `loaded_at`, and if those are equal, the highest `batch`. Show `customer_id`, `city` and `loaded_at`.",
+    tables: { raw_customers: [["customer_id INTEGER", "city TEXT", "loaded_at TEXT", "batch INTEGER"], [[1, "Pune", "2026-01-01", 1], [1, "Mumbai", "2026-01-03", 2], [2, "Delhi", "2026-01-02", 1], [2, "Noida", "2026-01-02", 2], [3, "Surat", "2026-01-01", 1]]] },
+    more: [{ raw_customers: [[5, "Goa", "2026-03-02", 9], [5, "Kochi", "2026-03-01", 12], [5, "Agra", "2026-03-02", 3], [6, null, "2026-03-01", 1]] }],
+    answer: "SELECT customer_id, city, loaded_at FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY loaded_at DESC, batch DESC) AS rn FROM raw_customers) WHERE rn = 1" },
+  { id: "sql-top-two", level: "Medium", title: "Top two per department", text: "Show `department`, `name` and `salary` for everyone whose salary is one of the **two highest different salaries** in their department. People who earn the same share a place.",
+    tables: { staff: [["name TEXT", "department TEXT", "salary INTEGER"], [["Asha", "Data", 90], ["Ben", "Data", 80], ["Chitra", "Data", 90], ["Dev", "Data", 70], ["Ira", "Web", 60], ["Jon", "Web", 50], ["Kim", "Web", 40]]] },
+    more: [{ staff: [["A", "X", 10], ["B", "Y", 5], ["C", "Y", 5], ["D", "Y", 4], ["E", "Y", 3]] }],
+    answer: "SELECT department, name, salary FROM (SELECT *, DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS r FROM staff) WHERE r <= 2" },
+  { id: "sql-running", level: "Medium", title: "Running total", text: "For each `day`, show the day's `amount` and the **total so far** as `running`, the current day included. A day can have several sales. Order by `day`.",
+    tables: { sales: [["day TEXT", "amount INTEGER"], [["2026-01-01", 10], ["2026-01-01", 5], ["2026-01-02", 20], ["2026-01-04", 1]]] },
+    more: [{ sales: [["2026-05-03", 7], ["2026-05-01", 2], ["2026-05-03", 3], ["2026-05-02", -4]] }],
+    order: true, answer: "SELECT day, SUM(amount) AS amount, SUM(SUM(amount)) OVER (ORDER BY day) AS running FROM sales GROUP BY day ORDER BY day" },
+  { id: "sql-streaks", level: "Hard", title: "Longest run of days", text: "A user can log in several times a day. For each `user_id`, find the **longest run of days in a row** with a login. Show `user_id` and the length as `days`.\n\n`julianday(x)` turns a date into a number of days.",
+    tables: { logins: [["user_id INTEGER", "day TEXT"], [[1, "2026-01-01"], [1, "2026-01-02"], [1, "2026-01-02"], [1, "2026-01-03"], [1, "2026-01-07"], [2, "2026-01-05"], [2, "2026-01-07"]]] },
+    more: [{ logins: [[3, "2026-02-27"], [3, "2026-02-28"], [3, "2026-03-01"], [3, "2026-03-05"], [3, "2026-03-06"], [4, "2026-12-31"], [4, "2027-01-01"]] }],
+    answer: "WITH d AS (SELECT DISTINCT user_id, day FROM logins), g AS (SELECT user_id, julianday(day) - ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) AS grp FROM d) SELECT user_id, MAX(n) AS days FROM (SELECT user_id, COUNT(*) AS n FROM g GROUP BY user_id, grp) GROUP BY user_id" },
+  { id: "sql-sessions", level: "Hard", title: "Count the sessions", text: "A new session starts when a user has been quiet for **more than 30 minutes**, or at their first event. Show each `user_id` and the number of `sessions`.\n\n`strftime('%s', at)` turns a time into seconds.",
+    tables: { events: [EVENTS, [[1, "open", "2026-01-01 10:00:00"], [1, "click", "2026-01-01 10:20:00"], [1, "click", "2026-01-01 10:50:00"], [1, "open", "2026-01-01 11:30:00"], [2, "open", "2026-01-01 09:00:00"]]] },
+    more: [{ events: [[7, "a", "2026-01-01 23:50:00"], [7, "b", "2026-01-02 00:10:00"], [7, "c", "2026-01-02 00:40:01"], [8, "a", "2026-01-02 01:00:00"], [8, "b", "2026-01-01 01:00:00"]] }],
+    answer: "SELECT user_id, SUM(CASE WHEN gap IS NULL OR gap > 1800 THEN 1 ELSE 0 END) AS sessions FROM (SELECT user_id, strftime('%s', at) - LAG(strftime('%s', at)) OVER (PARTITION BY user_id ORDER BY at) AS gap FROM events) GROUP BY user_id" },
+];

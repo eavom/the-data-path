@@ -9,6 +9,7 @@ import { issuesPage } from "./pages/issues.js";
 import { landingPage, turnAway } from "./pages/landing.js";
 import { notesPage } from "./pages/notes.js";
 import { pathPage } from "./pages/path.js";
+import { practicePage } from "./pages/practice.js";
 import { readerPage } from "./pages/reader.js";
 import { searchPage } from "./pages/search.js";
 import { settingsPage } from "./pages/settings.js";
@@ -20,7 +21,7 @@ import { meet, now, page, settle, ui, unsaved } from "./shell.js";
 import { watchVersion } from "./update.js";
 
 // ?p=… and its page. Everything else is a roadmap's id, or the home page.
-const PAGES = { board: ["your Learning Board", boardPage], notes: ["your notes", notesPage], search: ["search", searchPage], settings: ["settings", settingsPage], reader: ["this profile", readerPage], issues: ["the issues", issuesPage] };
+const PAGES = { board: ["your Learning Board", boardPage], practice: ["Practice", practicePage], notes: ["your notes", notesPage], search: ["search", searchPage], settings: ["settings", settingsPage], reader: ["this profile", readerPage], issues: ["the issues", issuesPage] };
 
 addEventListener("beforeunload", e => { if (unsaved() && !now.leaving) e.preventDefault(); });
 watchVersion({ db, settle });

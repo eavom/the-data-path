@@ -18,7 +18,7 @@ before(async () => {
   execFileSync("git", ["clone", "-q", hub, pc]); git(pc, "config", "user.name", "T"); git(pc, "config", "user.email", "t@example.com");
   symlinkSync(join(from, "node_modules"), join(pc, "node_modules")); writeFileSync(join(pc, ".git/info/exclude"), "node_modules\n");
   // What's being tested may not be committed yet.
-  for (const f of ["tools", "src", "package.json", ".gitattributes", "start-local.cmd"]) cpSync(join(from, f), join(pc, f), { recursive: true });
+  for (const f of ["tools", "src", "paths", "package.json", ".gitattributes", "start-local.cmd"]) cpSync(join(from, f), join(pc, f), { recursive: true });
   git(pc, "add", "-A"); try { git(pc, "commit", "-qm", "Under test"); } catch { /* nothing new */ } git(pc, "push", "-q", "origin", "main");
   server = spawn(process.execPath, ["tools/local.mjs"], { cwd: pc, env: { ...process.env, PORT }, stdio: "ignore" });
   for (let i = 0; i < 100 && !(await fetch(home + "local/state").then(r => r.ok, () => false)); i++) await new Promise(r => setTimeout(r, 100));
@@ -37,6 +37,11 @@ test("a change shows at once and stays on this computer", async () => {
   await page.waitForFunction(() => getComputedStyle(document.body).outlineColor === "rgb(1, 2, 3)"); await says("1 change in Local");
   assert.match(await page.title(), /^Local · /);
   assert.equal(git(hub, "rev-parse", "main"), was); assert.equal(git(pc, "rev-parse", "HEAD"), made);
+});
+
+test("a roadmap without its locked copy yet doesn't stop Local", async () => {
+  const f = join(pc, "paths/databricks.enc"); renameSync(f, join(dir, "away.enc"));
+  try { const r = await fetch(home + "local/state"); assert.equal(r.status, 200); assert.ok((await r.json()).id); } finally { renameSync(join(dir, "away.enc"), f); }
 });
 
 test("the pill opens on a press, and closes on Escape or a press elsewhere", async () => {

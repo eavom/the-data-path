@@ -1,13 +1,14 @@
-// The reader's own settings: theme, username and what of theirs is public, their private profile and favourite avatars, the roadmaps they enrolled in, and the days they studied.
+// The reader's own settings: theme, username and what of theirs is public, their private profile and favourite avatars, the roadmaps they enrolled in, the days they studied, and their practice answers.
 // Kept in this browser and in users/{uid}/me/{name}. When Firestore refuses (its rules aren't published yet) the browser's copy still works.
 import { collection, doc, getDocFromServer, getDocs, setDoc } from "firebase/firestore";
 import { dayOf } from "./streak.js";
 
 export const MY_KEY = "tdp-my:";
-const EMPTY = { look: {}, enrolled: {}, days: {}, public: {}, profile: {}, avatars: {} };
+const EMPTY = { look: {}, enrolled: {}, days: {}, public: {}, profile: {}, avatars: {}, practice: {} };
 const read = uid => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(MY_KEY + uid)) }; } catch { return { ...EMPTY }; } };
-// Two copies become one: the later look, the earliest enrolment, and every day either has.
-const join = (name, a, b) => ["look", "public", "profile", "avatars"].includes(name) ? ((b.at || 0) > (a.at || 0) ? b : a) : name === "enrolled" ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => [k, Math.min(a[k] || Infinity, b[k] || Infinity)])) : { ...a, ...b };
+// Two copies become one: the later look, the earliest enrolment, every day either has, and for each practice question the later code, solved if either is.
+const answers = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => { const x = a[k] || {}, y = b[k] || {}, ok = [x.ok, y.ok].filter(Boolean).sort()[0]; return [k, { ...((y.at || 0) > (x.at || 0) ? y : x), ...(ok ? { ok } : {}) }]; }));
+const join = (name, a, b) => name === "practice" ? answers(a, b) : ["look", "public", "profile", "avatars"].includes(name) ? ((b.at || 0) > (a.at || 0) ? b : a) : name === "enrolled" ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => [k, Math.min(a[k] || Infinity, b[k] || Infinity)])) : { ...a, ...b };
 
 export function openMy(db, uid) {
   const data = read(uid), listeners = new Set();

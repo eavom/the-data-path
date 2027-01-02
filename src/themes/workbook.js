@@ -80,7 +80,7 @@ export function onPage(ui) {
   const me = document.querySelector(".w-me"), go = document.querySelector("#w-go"), list = document.querySelector("#w-list");
   let data = null, asked = null, hits = [], at = 0;
   const load = () => asked ??= ui.search().then(d => { data = d; draw(); }).catch(() => { asked = null; list.innerHTML = '<li class="w-note">The list couldn\'t load. Check your connection.</li>'; });
-  const jump = q => { const m = q.match(/^(d(?:ay)?|w(?:eek)?)\s*(\d+)$/i); if (!m) return []; const day = /^d/i.test(m[1]), n = +m[2]; return n >= 1 && n <= (day ? 30 : 48) ? [{ title: `${day ? "Day" : "Week"} ${n}`, place: ui.paths[day ? 0 : 1].name, href: day ? `?p=beginner#day-${n}` : `?p=roadmap#week-${n}` }] : []; };
+  const jump = q => { const m = q.match(/^(d(?:ay)?|w(?:eek)?)\s*(\d+)$/i); if (!m) return []; const unit = /^d/i.test(m[1]) ? "Day" : "Week", n = +m[2]; return ui.paths.filter(p => p.unit === unit && n >= 1 && n <= parseInt(p.len)).map(p => ({ title: `${unit} ${n}`, place: p.name, href: `?p=${p.id}#${unit.toLowerCase()}-${n}` })); };
   const close = () => { list.hidden = true; go.setAttribute("aria-expanded", "false"); go.removeAttribute("aria-activedescendant"); };
   function draw() {
     const q = go.value.trim(); if (!q || document.activeElement !== go) return close();

@@ -19,7 +19,7 @@ const inner = (ui, parts, r1, r2, now) => parts.map((p, i) => { const g = .006; 
 
 export const landing = (ui, note) => {
   const fake = { unit: "", units: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, topic: "s" + Math.floor(i / 3.75), title: "", href: "#", done: i < 21 ? 1 : 0, total: 1 })) };
-  return `<main class="o-land"><div class="o-say"><h1>One ring. Close it, day by day.</h1><p>Two roadmaps into data engineering. Each day you finish fills a piece of the ring, and the middle always shows what's next.</p>${ui.signIn(note)}</div>
+  return `<main class="o-land"><div class="o-say"><h1>One ring. Close it, day by day.</h1><p>Roadmaps into data engineering. Each day you finish fills a piece of the ring, and the middle always shows what's next.</p>${ui.signIn(note)}</div>
 <svg class="o-ring" viewBox="-250 -250 500 500" aria-hidden="true">${ring(ui, fake, 22, 176, 240)}</svg>
 <ul>${ui.paths.map(p => `<li><h2>${ui.esc(p.name)}</h2><b>${ui.esc(p.len)}</b><p>${ui.esc(p.about)}</p></li>`).join("")}</ul><p class="o-small">${ui.privacy}</p></main>`;
 };

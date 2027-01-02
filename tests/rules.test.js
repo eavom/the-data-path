@@ -1,3 +1,4 @@
+import { PATHS } from "../src/paths.js";
 import { test, before, after } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
@@ -34,6 +35,7 @@ test("a GitHub reader gets the key but can't change it", async () => {
 test("readers reach only their own progress", async () => {
   const ann = as("ann", github("1")), bob = as("bob", github("2"));
   await assertSucceeds(setDoc(doc(ann, "users/ann/roadmap/n_w1d1"), { t: "note" }));
+  for (const { id, doc: progress } of PATHS) await assertSucceeds(setDoc(doc(ann, `users/ann/${id}/${progress}`), { done: {} }));
   await assertSucceeds(getDocs(collection(ann, "users/ann/roadmap")));
   await assertFails(getDocs(collection(bob, "users/ann/roadmap")));
   await assertFails(setDoc(doc(bob, "users/ann/roadmap/progress"), {}));
@@ -116,4 +118,9 @@ test("a ranking line belongs to whoever holds its key, an anonymous one says not
   await assertFails(setDoc(doc(bob, "ranking/ann1"), line)); await assertFails(deleteDoc(doc(bob, "ranking/ann1")));
   await assertSucceeds(setDoc(doc(ann, "names/" + hidden), { uid: "ann" })); await assertSucceeds(setDoc(doc(ann, "ranking/" + hidden), { bytes: 64 })); await assertFails(setDoc(doc(ann, "ranking/" + hidden), line)); await assertFails(getDoc(doc(bob, "names/" + hidden)));
   await assertSucceeds(deleteDoc(doc(ann, "ranking/ann1")));
+});
+test("practice answers are saved for their reader only", async () => {
+  const ann = as("ann", github("1")), bob = as("bob", github("2")), own = as("own", github("23267418")), d = { "sql-spend": { code: "SELECT 1", at: 1, ok: "2026-12-30" } };
+  await assertSucceeds(setDoc(doc(ann, "users/ann/me/practice"), d)); await assertSucceeds(getDoc(doc(ann, "users/ann/me/practice")));
+  for (const other of [bob, own]) { await assertFails(getDoc(doc(other, "users/ann/me/practice"))); await assertFails(setDoc(doc(other, "users/ann/me/practice"), d)); }
 });

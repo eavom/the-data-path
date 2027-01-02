@@ -2,7 +2,7 @@
 // A note's place is the front of its document id, as in "roadmap~w1d2~Xy12": it's fixed when the note is written.
 import { PATHS } from "./paths.js";
 
-const TABS = { path: "My path", projects: "Projects", interview: "Interview", story: "My story", words: "Words", later: "Later", help: "Help", schedule: "Calendar", full: "Full plan", books: "Books", tests: "Self-tests", python: "Python mastery", certs: "Certifications", setup: "Setup", library: "Library", plan: "Plan & timeline" };
+const TABS = { path: "My path", topics: "All topics", projects: "Projects", interview: "Interview", story: "My story", words: "Words", later: "Later", help: "Help", schedule: "Calendar", full: "Full plan", books: "Books", tests: "Self-tests", python: "Python mastery", certs: "Certifications", setup: "Setup", library: "Library", plan: "Plan & timeline" };
 
 export const placeOf = id => { const [path, place, rest] = id.split("~"); return rest && PATHS.some(p => p.id === path) ? { path, place } : null; };
 

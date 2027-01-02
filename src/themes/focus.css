@@ -4,7 +4,7 @@ html:root{--t-bg:light-dark(#fff,#141413);--t-ink:light-dark(#161615,#f3f2ee);--
  --bg:var(--t-bg);--ink:var(--t-ink);--mut:var(--t-mut);--line:var(--t-line);--card:var(--t-bg);--soft:light-dark(#f3f2ee,#201f1d);
  --big:"Bricolage Grotesque",system-ui,sans-serif;--txt:Figtree,system-ui,sans-serif;--t-head:var(--big);--t-txt:var(--txt);--sun:#ffc21a;--sea:#1f3df5;--dock:84px}
 html body{font:17px/1.55 var(--txt)}
-.f-beginner{--c:var(--sun);--on:#161615;--foc:#8a6400}.f-roadmap{--c:var(--sea);--on:#fff;--foc:#1f3df5}
+.f-beginner{--c:var(--sun);--on:#161615;--foc:#8a6400}.f-roadmap{--c:var(--sea);--on:#fff;--foc:#1f3df5}.f-databricks{--c:#c2410c;--on:#fff;--foc:#c2410c}.f-terraform{--c:#6d3fd1;--on:#fff;--foc:#6d3fd1}
 html #site :is(h1,h2,button),html #tdp-path :is(h1,h2,h3,button,input,textarea,select,.q),html .tdp-nb.tdp-nb :is(h2,h3,button,input,textarea,select,label),#tdp-drawer,#tdp-drawer.tdp-drawer,#tdp-pill,#tdp-new{font-family:var(--txt)}
 html #site :is(h1,h2),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-nb.tdp-nb :is(h2,h3),.d-top b{font-family:var(--big);font-weight:700;letter-spacing:-.02em}
 .tdp-main{max-width:720px;padding-bottom:calc(var(--dock) + 48px)}
@@ -83,7 +83,7 @@ html #site :is(h1,h2),html #tdp-path :is(h1,h2,h3,.q,.dc b,.rt b),html .tdp-nb.t
 /* Inside a path: one column, a strip on top, no banner */
 #tdp-path .band{padding-inline:22px}
 #tdp-path .wrap{max-width:760px}
-#tdp-path .mast,#tdp-path .yr,#tdp-path #side,#tdp-path.f-inner>header,#tdp-path.f-beginner>header{display:none}
+#tdp-path .mast,#tdp-path .yr,#tdp-path #side,#tdp-path.f-inner>header,#tdp-path.f-beginner>header,#tdp-path.f-databricks>header,#tdp-path.f-terraform>header{display:none}
 #tdp-path .hero{display:block}#tdp-path #view .cards{grid-template-columns:minmax(0,1fr)}
 #tdp-path>main{padding-bottom:calc(var(--dock) + 60px)}
 #tdp-path.f-roadmap:not(.f-inner)>main{padding-top:0}
@@ -109,7 +109,7 @@ html #tdp-path #tabs.f-open{display:grid}
 #tdp-path .step{font-size:18px}#tdp-path .step h3{font-size:24px}
 #tdp-path .go{border-radius:16px;padding:16px 30px;font-size:19px;font-weight:700}
 #tdp-path .now h2{font-size:clamp(36px,5vw,52px);font-weight:800}
-.f-beginner #view a:not(.go){color:light-dark(#6b4e00,#ffd766)}
+.f-beginner #view a:not(.go){color:light-dark(#6b4e00,#ffd766)}.f-databricks #view a:not(.go){color:light-dark(#a83408,#ff9d73)}.f-terraform #view a:not(.go){color:light-dark(#5a2fc2,#bfa5ff)}
 #tdp-pill{bottom:max(24px,env(safe-area-inset-bottom));border-radius:16px;background:var(--t-ink);border:0}
 html #tdp-path #tdp-pill,#tdp-pill{color:var(--t-bg);box-shadow:0 0 0 1px light-dark(#fff,#0000)}
 @media(max-width:760px){#tdp-pill{bottom:calc(var(--dock) + 24px)}.f-strip{gap:12px;padding:0 14px}#tdp-path .f-strip button.f-more{padding-inline:12px;max-width:9.5em;overflow:hidden}.f-strip .f-parts{gap:4px}}
